@@ -125,3 +125,11 @@ Rust core 先校验 BV 或完整播放页输入，再根据调用方的分 P 目
 
 Linux 嵌套来源的最终打开直接复用锁文件中的 rustix 1.1.6，在原始根句柄上调用 openat2，同时约束根边界和全部链接组件。
 Windows 在每个中间目录打开后从句柄复核重解析点属性。平台无法保证嵌套打开时拒绝该操作。
+
+## ADR-015：离线 CPU 推理采用显式启用的 Worker 环境
+
+- 保留默认 Mock 环境。真实执行使用 CPython 3.12 及锁定的 CPU extra，ASR/VAD 复用 sherpa-onnx，
+  OCR 使用 RapidOCR 与 CPU ONNX Runtime。模型由受信任的调用方提供，加载前校验固定摘要。
+- 复用 Rust 进程监管和现有 Transcript 契约。Worker 校验单任务的 PCM 字节，VAD 区间用于转写片段时间。
+  同一 Python 引擎可复用并释放会话，Rust 单次调用以进程退出作为回收边界。OCR 先验证本地引擎，
+  共享 IPC 扩展留待系统集成。来源、许可及测量见 [CPU Worker](CPU_WORKER.md)。

@@ -34,7 +34,22 @@ def finite_float(raw: str) -> float:
 
 def reply(request_id, **payload):
     frame = {"jsonrpc": "2.0", "id": request_id, **payload}
-    sys.stdout.buffer.write(json.dumps(frame, separators=(",", ":")).encode("ascii") + b"\n")
+    data = json.dumps(frame, separators=(",", ":")).encode("ascii") + b"\n"
+    if len(data) > MAX_FRAME:
+        data = (
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "error": {
+                        "code": -32603,
+                        "message": "Worker response exceeds frame budget",
+                    },
+                }
+            ).encode("ascii")
+            + b"\n"
+        )
+    sys.stdout.buffer.write(data)
     sys.stdout.buffer.flush()
 
 
@@ -42,7 +57,7 @@ def reject(request_id, code, message, **extra):
     reply(request_id, error={"code": code, "message": message, **extra})
 
 
-class MockAudio(BaseModel):
+class AudioReference(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     artifact_path: Annotated[
         str,
@@ -56,15 +71,46 @@ class Transcribe(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     protocol_version: Literal["0.1.0"]
     task_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
-    audio: MockAudio
+    audio: AudioReference
     language: Annotated[str, Field(min_length=2, max_length=35)]
 
 
-def transcribe(request_id, payload):
+def transcribe(request_id, payload, backend=None):
     try:
         params = Transcribe.model_validate(payload)
     except ValidationError:
         reject(request_id, -32602, "Invalid transcription parameters")
+        return
+    if backend is not None:
+        if params.language not in {"zh", "en", "ja", "ko", "yue", "auto"}:
+            reject(request_id, -32602, "Unsupported CPU transcription language")
+            return
+        try:
+            result = backend(params)
+        except Exception:
+            message = "CPU transcription failed"
+            reject(
+                request_id,
+                1005,
+                message,
+                data={
+                    "protocol_version": VERSION,
+                    "task_id": params.task_id,
+                    "code": "inference",
+                    "message": message,
+                    "recoverable": False,
+                },
+            )
+            return
+        reply(
+            request_id,
+            result={
+                "protocol_version": VERSION,
+                "task_id": params.task_id,
+                "language": params.language,
+                **result,
+            },
+        )
         return
     # The virtual artifact consists of the three bytes b"abc".
     if params.audio.model_dump() != {
@@ -107,7 +153,7 @@ def transcribe(request_id, payload):
     )
 
 
-def serve(deadline: Timer, mock: bool) -> int:
+def serve(deadline: Timer, mock: bool, backend=None) -> int:
     ready = False
     seen = set()
     while line := sys.stdin.buffer.readline(MAX_FRAME + 1):
@@ -146,8 +192,8 @@ def serve(deadline: Timer, mock: bool) -> int:
             reject(request_id, -32600, "Connection request limit reached")
             return 2
         seen.add(request_id)
-        if ready and mock and frame["method"] == "inference.transcribe":
-            transcribe(request_id, frame["params"])
+        if ready and (mock or backend is not None) and frame["method"] == "inference.transcribe":
+            transcribe(request_id, frame["params"], backend)
             continue
         if frame["method"] != "system.handshake":
             if ready:
@@ -188,7 +234,7 @@ def serve(deadline: Timer, mock: bool) -> int:
                 "protocol_version": VERSION,
                 "server_name": "worker",
                 "task_id": None,
-                "capabilities": ["inference.transcribe"] if mock else [],
+                "capabilities": ["inference.transcribe"] if mock or backend is not None else [],
             },
         )
         ready = True

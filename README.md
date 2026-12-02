@@ -35,6 +35,11 @@ Live platform compatibility, media playability, audio decodability and performan
 The standalone Rust CLI runs a synthetic task with a Mock Worker and Mock Provider. The first-run example
 shows how to run it twice in the same private data directory and check for cache hits on the second run. [CLI quick start](docs/CLI.md)
 
+Phase 03 provides an opt-in offline CPU Worker. Rust supervises transcription through the shared JSONL
+contract, using Silero VAD and SenseVoiceSmall INT8 on prepared PCM. RapidOCR is available through the
+local Python API. The initial CPU measurements use synthetic inputs, with model provenance and
+redistribution limits recorded separately. [CPU Worker and baseline](docs/CPU_WORKER.md)
+
 Present in this repository:
 
 - Architecture, ownership boundaries, security rules and phased acceptance criteria.

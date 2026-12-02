@@ -18,6 +18,10 @@ Windows 和 Ubuntu 均通过 8 项整合测试，用合成文件和 Mock HTTP �
 字幕优先、音轨回退及异常路径。访问真实 Bilibili 平台需要另行授权。
 真实平台兼容性、媒体可播放性、音频可解码性和性能仍待验证。
 
+Phase 03 交付受监管的 Python JSONL Worker，包括握手、版本检查、取消与超时回收、可选 VAD/ASR
+转写及本地 OCR。CPU 引擎按需加载和复用会话，受监管转写在进程退出后交付结果。
+合成输入的基线、依赖许可、模型分发边界和复验方法见 [CPU Worker](CPU_WORKER.md)。
+
 | Phase | 交付边界 | 进入/验收标准 |
 | --- | --- | --- |
 | 0 架构与环境 | 环境审计、规范、协议/Schema、校验、README、阶段 PR | 文档/Schema 一致；有效/无效 fixtures 校验；报告限制；用户验收 |
