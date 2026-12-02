@@ -82,6 +82,42 @@ fn backups(dir: &TempDir) -> Vec<PathBuf> {
 }
 
 #[test]
+fn version_four_upgrade_preserves_published_bytes_and_initializes_empty_knowledge_tables() {
+    let (dir, path, db) = version_one();
+    for migration in &MIGRATIONS[1..4] {
+        db.execute_batch(migration).unwrap();
+    }
+    db.pragma_update(None, "user_version", 4).unwrap();
+    let data = b"already accepted".as_slice();
+    let digest = blake3::hash(data).to_hex().to_string();
+    db.execute(
+        "INSERT INTO task_result(digest,content) VALUES (?1,?2)",
+        rusqlite::params![digest, data],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO processing_task(state,output_ref) VALUES ('succeeded',?1)",
+        [digest],
+    )
+    .unwrap();
+    drop(db);
+    let store = TaskStore::open(dir.path()).unwrap();
+    assert_eq!(store.task_result(1).unwrap().unwrap(), data);
+    assert!(matches!(
+        store.knowledge_context(1),
+        Err(StorageError::UnknownTask(1))
+    ));
+    assert_eq!(backups(&dir).len(), 1);
+    let db = Connection::open(path).unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM suspended_provider", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
 fn version_three_refs_do_not_resolve_to_new_results_with_the_same_identifier() {
     let (dir, _, db) = version_one();
     db.execute_batch(MIGRATIONS[1]).unwrap();

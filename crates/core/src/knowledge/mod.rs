@@ -102,12 +102,29 @@ pub async fn execute(
     task: i64,
     provider: &impl LlmProvider,
 ) -> Result<TaskState, KnowledgeError> {
+    let mut cancellations = store.cancellation_events();
     let (ticket, request) = store.dispatch_knowledge(task, provider.id())?;
-    let attempt = tokio::time::timeout(Duration::from_secs(30), provider.generate(&request))
-        .await
-        .unwrap_or(Err(ProviderFailure::Timeout))
-        .and_then(|bytes| checked_document(&bytes, request.as_json()));
-    match attempt {
+    let attempt = {
+        let response = tokio::time::timeout(Duration::from_secs(30), provider.generate(&request));
+        tokio::pin!(response);
+        loop {
+            tokio::select! {
+                biased;
+                // A known quota response still closes the provider gate when cancellation wins.
+                result = &mut response => break Some(result.unwrap_or(Err(ProviderFailure::Timeout))),
+                _ = cancellations.changed() => {
+                    if store.task(task)?.state == TaskState::CancelRequested {
+                        break None;
+                    }
+                }
+            }
+        }
+    };
+    let Some(reply) = attempt else {
+        store.acknowledge_cancel(&ticket)?;
+        return Ok(TaskState::Cancelled);
+    };
+    match reply.and_then(|bytes| checked_document(&bytes, request.as_json())) {
         Ok(document) => {
             let result = serde_json::to_vec(&document).expect("validated JSON");
             match store.complete(&ticket, "knowledge_complete", &result) {

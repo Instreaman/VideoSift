@@ -102,6 +102,7 @@ pub struct TaskStore {
     connection: Connection,
     path: PathBuf,
     owner: Arc<File>,
+    cancellations: tokio::sync::watch::Sender<()>,
     startup_cache_cleanup_error: Option<StorageError>,
 }
 
@@ -157,6 +158,7 @@ impl TaskStore {
             connection,
             path,
             owner: Arc::new(owner),
+            cancellations: tokio::sync::watch::channel(()).0,
             startup_cache_cleanup_error: None,
         };
         store.startup_cache_cleanup_error = store.cleanup_cache().err();
@@ -174,6 +176,7 @@ impl TaskStore {
             connection: Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_WRITE)?,
             path: self.path.clone(),
             owner: Arc::clone(&self.owner),
+            cancellations: self.cancellations.clone(),
             startup_cache_cleanup_error: None,
         })
     }
@@ -249,7 +252,15 @@ impl TaskStore {
     }
 
     pub fn cancel(&mut self, task: i64) -> Result<TaskState, StorageError> {
-        self.request(task, TaskEvent::RequestCancel)
+        let next = self.request(task, TaskEvent::RequestCancel)?;
+        if next == TaskState::CancelRequested {
+            self.cancellations.send_replace(());
+        }
+        Ok(next)
+    }
+
+    pub(crate) fn cancellation_events(&self) -> tokio::sync::watch::Receiver<()> {
+        self.cancellations.subscribe()
     }
 
     pub fn pause(&mut self, task: i64) -> Result<TaskState, StorageError> {

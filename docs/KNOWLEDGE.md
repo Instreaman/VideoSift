@@ -25,6 +25,8 @@ videosift --data-dir ./notes-db knowledge evidence 1
 
 ## 失败、限额与重启
 
+同一 core 的独立写连接提交取消后通知活动请求。挂起的 Provider 会提前结束等待；已就绪的回复仍按 SQLite 状态裁决。即使取消和限额同时到达，已观察到的限额仍会关闭后续派发。
+
 SQLite v5 在建任务时一起保存 Provider 和经 BLAKE3 校验的证据快照。成功结果沿用 v4 的事务发布；错误输出不会成为可读结果。限额在同一事务中保存错误、保留检查点并关闭该 Provider 的后续派发。重启和取消等待中的任务均不会开启派发。用户运行 `knowledge resume <id>` 重新开放对应 Provider 并用原证据执行指定任务；其他等待或中断的任务仍须逐一恢复。单次执行没有自动重试。证据快照支持重启后复核原文；它仅包含预算内的片段。
 
 ## 真实 Codex Provider

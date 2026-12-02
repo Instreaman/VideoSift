@@ -35,11 +35,14 @@ pub(crate) fn valid_transcript(value: &Value) -> bool {
         .iter()
         .all(|segment| {
             // The schema limits integer milliseconds to the exactly representable range.
-            let start = segment["start_ms"].as_f64().expect("validated timestamp");
-            let end = segment["end_ms"].as_f64().expect("validated timestamp");
-            let valid = start >= previous
-                && end > start
-                && evidence.insert(segment["evidence_id"].as_str());
+            let (Some(start), Some(end), Some(id)) = (
+                segment["start_ms"].as_f64(),
+                segment["end_ms"].as_f64(),
+                segment["evidence_id"].as_str(),
+            ) else {
+                return false;
+            };
+            let valid = start >= previous && end > start && evidence.insert(id);
             previous = start;
             valid
         })

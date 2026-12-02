@@ -221,6 +221,27 @@ async fn invalid_outputs_and_timeout_leave_durable_failure_and_no_result() {
 }
 
 #[tokio::test]
+async fn labelled_inference_and_external_knowledge_can_carry_explicit_uncertainty() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = TaskStore::open(dir.path()).unwrap();
+    let task = submit(&mut store);
+    let provider = Fixture::new(Reply::Modify(|doc| {
+        for origin in ["model_inference", "external_knowledge"] {
+            doc["summary"]["items"].as_array_mut().unwrap().push(json!({
+                "knowledge_item_id":origin, "text":"Synthetic interpretation", "origin":origin,
+                "evidence_ids":[], "confidence":null, "uncertainty":"Not stated in the source"
+            }));
+        }
+    }));
+    assert_eq!(
+        execute(&mut store, task, &provider).await.unwrap(),
+        TaskState::Succeeded
+    );
+    let doc: Value = serde_json::from_slice(&store.task_result(task).unwrap().unwrap()).unwrap();
+    assert_eq!(doc["summary"]["items"].as_array().unwrap().len(), 3);
+}
+
+#[tokio::test]
 async fn quota_freezes_other_tasks_across_restart_and_requires_explicit_resume() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = TaskStore::open(dir.path()).unwrap();
@@ -255,6 +276,25 @@ async fn quota_freezes_other_tasks_across_restart_and_requires_explicit_resume()
     execute(&mut store, first, &MockProvider).await.unwrap();
     execute(&mut store, queued, &MockProvider).await.unwrap();
     assert!(store.knowledge_error(first).unwrap().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn committed_cancellation_wakes_a_pending_call_before_its_deadline() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = TaskStore::open(dir.path()).unwrap();
+    let task = submit(&mut store);
+    let mut writer = store.writer().unwrap();
+    let provider = Fixture::new(Reply::Timeout);
+    let start = tokio::time::Instant::now();
+    let cancel = async {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        writer.cancel(task).unwrap();
+    };
+    let (result, ()) = tokio::join!(execute(&mut store, task, &provider), cancel);
+    assert_eq!(result.unwrap(), TaskState::Cancelled);
+    assert!(start.elapsed() < std::time::Duration::from_secs(1));
+    assert_eq!(provider.calls.get(), 1);
+    assert!(store.task_result(task).unwrap().is_none());
 }
 
 #[tokio::test]
