@@ -28,6 +28,10 @@ Windows 和 Ubuntu 的整合测试使用合成文件及 Mock HTTP 响应，验�
 
 独立 Rust CLI 使用 Mock Worker 和 Mock Provider 运行合成任务。首次运行示例演示如何在同一私有数据目录连续运行两次，并查看第二次运行的缓存命中结果。[CLI 使用说明](docs/CLI.md)
 
+Phase 03 提供可选的离线 CPU Worker。Rust 通过共享 JSONL 契约监管转写，在已准备好的 PCM 上运行
+Silero VAD 和 SenseVoiceSmall INT8。RapidOCR 通过本地 Python API 提供。首轮 CPU 测量采用合成输入，
+模型来源与分发限制有独立记录。[CPU Worker 与测量结果](docs/CPU_WORKER.md)
+
 仓库已提供架构边界、安全规范、分阶段验收标准、JSON Schema 草案、JSON-RPC 示例及可执行校验、统一代码与视觉规范，以及不依赖账号凭据的 Phase 0 CI 配置。
 
 Rust core 已提供分阶段缓存和[中文子串检索对照实验](docs/CACHE_SEARCH.md)。
