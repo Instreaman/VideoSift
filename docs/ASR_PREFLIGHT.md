@@ -22,15 +22,16 @@ Phase 03 第五项，2026-11-29。现有 Worker 仅提供 Mock 转写。以下�
 | sherpa-onnx 源码 | Apache-2.0。分发时随附许可证，保留适用版权、归属和 NOTICE 声明，修改文件须标明变更。若随应用分发原生 wheel，还须按实际随包组件逐项核对许可证和第三方声明。此次未检查二进制包内部清单。[项目许可证](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.3/LICENSE) |
 | SenseVoice 源码 | MIT；若复制或分发其代码，保留版权和许可声明。本方案使用转换后的模型与词表。[源码许可](https://github.com/FunAudioLLM/SenseVoice/blob/main/LICENSE) |
 | SenseVoiceSmall 原始权重 | 模型卡指向 FunASR 模型协议 v1.1。第 2 节允许依约使用、复制、修改、分享，要求注明来源和作者、保留模型名称；第 3 节含参考和学习用途表述。商用解释的早期答复已标注待许可方或核心维护者确认。[固定模型卡](https://huggingface.co/FunAudioLLM/SenseVoiceSmall/blob/3847d57b6bdf2dd8875cb1508d2af43d80a16bf7/README.md) · [模型协议](https://github.com/modelscope/FunASR/blob/7703a19839a397054bc8f8b6a7aa7945de357a2d/MODEL_LICENSE) · [上游澄清状态](https://github.com/QwenAudio/SenseVoice/issues/334#issuecomment-5463240506) |
-| INT8 转换权重与词表 | 转换仓 LICENSE 仅指向 FunASR 的许可说明。保留 SenseVoiceSmall 名称、原作者 FunAudioLLM/FunASR、转换来源、修订和适用许可；公开记录尚不足以确认整包商业再分发条件。[转换仓许可指针](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/blob/2365baeacb507f821a0c8120fcee3d484dba7a07/LICENSE) |
+| INT8 转换权重 | 转换仓 LICENSE 仅指向 FunASR 的许可说明。保留 SenseVoiceSmall 名称、原作者 FunAudioLLM/FunASR、转换来源、修订和适用许可。转换权重的商业再分发条件仍待确认。[转换仓许可指针](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/blob/2365baeacb507f821a0c8120fcee3d484dba7a07/LICENSE) |
+| 词表 tokens.txt | 文件来自与权重相同的固定转换仓修订。公开材料未明确 FunASR 模型协议是否覆盖词表，或词表是否可随应用再分发。随包交付前须单独核实词表的许可和归属要求。 |
 
 首次实验建议使用调用方依约单独取得的本地文件，展示上述出处与条款。自行取得仍须遵守模型使用条件。模型随安装包、镜像或自动下载渠道交付前，需复核当时条款、权利人对预期用途的说明以及全部随包文件的归属。当前仓库和 CI 继续使用 Mock。
 
 ## 首次真实推理的验收方案（待另行授权）
 
-1. 在 Windows x64 和 Ubuntu x86-64 各建隔离的 CPython 3.12 环境，锁定两个 wheel 及哈希。记录系统版本、CPU、线程数、电源模式、代码提交和模型文件指纹。先验证导入和离线 CPU 加载，加载失败按平台记录错误。禁用在线取模。
+1. 在 Windows x64 和 Ubuntu x86-64 各建隔离的 CPython 3.12 环境，锁定两个 wheel 及哈希。记录系统版本、CPU、线程数、电源模式、代码提交和模型文件指纹。用固定修订的发布端 SHA-256 校验权重，用 Git blob ID 校验词表原始字节（可用 `git hash-object --no-filters -- <词表路径>`）。两项均匹配后才允许加载。验证导入和离线 CPU 加载，按平台记录失败。禁用在线取模。
 2. 准备有使用授权的短普通话语音和人工逐字参考文本，含至少一句非空语音。固定 16 kHz 单声道 PCM、输入指纹、时长、语言、ITN（逆文本规范化）开关。两平台使用同一组输入，固定单任务、线程数和缓存状态，关闭 VAD；保留安静片段作单独观察。
-3. 通过受监管 Worker 发起 inference.transcribe，核对握手能力、请求 ID、任务归属、语言与共享 Transcript。非空语音须产生可对照文本；每段时间满足媒体内的半开毫秒区间。另用缺失模型或错配词表检查明确失败、期限内回收及无残留子进程。失败与跳过的平台单列。
+3. 通过受监管 Worker 发起 inference.transcribe，核对握手能力、请求 ID、任务归属、语言与共享 Transcript。非空语音须产生可对照文本，每段时间满足媒体内的半开毫秒区间。替换为格式合法但内容不同的词表，验证身份检查在调用原生加载器前拒绝。另在独立测试中让已校验的模型在加载时不可用，验证加载失败能够报告，Worker 在期限内回收且无残留子进程。失败与跳过的平台单列。
 4. 每个平台独立冷启至少 3 次，同一 Worker 预热后至少测 5 次。记录进程创建至握手、模型加载、首结果延迟、纯推理耗时、端到端耗时；用单调时钟。纯推理 RTF = 推理秒数 / 音频秒数。每 100 ms 采样进程树，报告峰值 RSS 或 Windows Working Set，并注明共享页重复计数及采样误差。
 5. 参考与输出统一做 Unicode NFC、英文小写、去标点和空白，保留汉字及数字，不改同音字。逐条记录替换、删除、插入总数，语料 CER 以总编辑数除以总参考字符数；空参考样本独立报告误识字符数。记录每次实测值及 p50/p95，注明小样本。功能通过需双平台加载成功、语音有效、契约正确、错误可回收。RTF ≤ 0.1 是性能目标；首次 CER 建立基线，暂无质量退化对照。分别报告功能、速度和质量结论。[项目测量规范](BENCHMARK.md)
 
