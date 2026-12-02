@@ -22,6 +22,9 @@ Phase 03 交付受监管的 Python JSONL Worker，包括握手、版本检查、
 转写及本地 OCR。CPU 引擎按需加载和复用会话，受监管转写在进程退出后交付结果。
 合成输入的基线、依赖许可、模型分发边界和复验方法见 [CPU Worker](CPU_WORKER.md)。
 
+Phase 04 提供本地媒体探测、显式选轨、限长 PCM、源时间映射及局部变化关键帧。
+已有 CPU 解码基线及 Windows QSV/D3D11VA 实测。[媒体接口、测试和限制](MEDIA.md)
+
 | Phase | 交付边界 | 进入/验收标准 |
 | --- | --- | --- |
 | 0 架构与环境 | 环境审计、规范、协议/Schema、校验、README、阶段 PR | 文档/Schema 一致；有效/无效 fixtures 校验；报告限制；用户验收 |

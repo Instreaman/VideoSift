@@ -2,6 +2,7 @@
 
 pub mod bilibili;
 pub mod local_file;
+pub mod media;
 pub mod task;
 pub mod worker;
 
