@@ -32,11 +32,14 @@ Phase 03 提供可选的离线 CPU Worker。Rust 通过共享 JSONL 契约监管
 Silero VAD 和 SenseVoiceSmall INT8。RapidOCR 通过本地 Python API 提供。首轮 CPU 测量采用合成输入，
 模型来源与分发限制有独立记录。[CPU Worker 与测量结果](docs/CPU_WORKER.md)
 
+Phase 04 提供受监管的本地媒体探测、带时间对齐的 PCM 提取，以及保留局部变化的关键帧采样。
+默认使用 CPU。硬件解码使用合成输入实测。[媒体接口与测量结果](docs/MEDIA.md)
+
 仓库已提供架构边界、安全规范、分阶段验收标准、JSON Schema 草案、JSON-RPC 示例及可执行校验、统一代码与视觉规范，以及不依赖账号凭据的 Phase 0 CI 配置。
 
 Rust core 已提供分阶段缓存和[中文子串检索对照实验](docs/CACHE_SEARCH.md)。
 
-后续计划包括媒体探测与解码、字幕优先并可回退到本地语音识别的转写流程、关键帧提取与文字识别、
+后续计划包括字幕优先并可回退到本地语音识别的转写流程、关键帧与文字识别的整合、
 带时间戳证据的知识笔记、Fast/Standard/Deep 模式、Codex CLI 总结、转写文本检索接入、原生桌面及基于实测的加速。
 
 已提供 Rust core 库的任务状态转换、状态字段序列化、[有界 Mock 调度](docs/SCHEDULER.md)和[进程监管](docs/PROCESS_SUPERVISION.md)。规则和边界见

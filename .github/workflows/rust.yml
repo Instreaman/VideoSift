@@ -44,3 +44,29 @@ jobs:
           uv sync --project worker --locked
       - name: Test
         run: cargo test --workspace --locked
+      - name: Prepare FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1.zip'
+          $url = 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip'
+          curl.exe --fail --location --silent --show-error --retry 2 --max-time 240 $url -o $archive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $expected = 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
+          if ((Get-FileHash -LiteralPath $archive).Hash -ne $expected) { throw 'FFmpeg archive hash mismatch' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $env:RUNNER_TEMP
+          $bin = Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-essentials_build/bin'
+          "VIDEOSIFT_FFMPEG=$(Join-Path $bin 'ffmpeg.exe')" >> $env:GITHUB_ENV
+          "VIDEOSIFT_FFPROBE=$(Join-Path $bin 'ffprobe.exe')" >> $env:GITHUB_ENV
+      - name: Prepare FFmpeg (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          echo "VIDEOSIFT_FFMPEG=$(command -v ffmpeg)" >> "$GITHUB_ENV"
+          echo "VIDEOSIFT_FFPROBE=$(command -v ffprobe)" >> "$GITHUB_ENV"
+      - name: Test native media processing
+        run: |
+          cargo test -p videosift-core --locked --test media -- --ignored --nocapture --test-threads=1

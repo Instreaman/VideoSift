@@ -40,6 +40,10 @@ contract, using Silero VAD and SenseVoiceSmall INT8 on prepared PCM. RapidOCR is
 local Python API. The initial CPU measurements use synthetic inputs, with model provenance and
 redistribution limits recorded separately. [CPU Worker and baseline](docs/CPU_WORKER.md)
 
+Phase 04 adds supervised local media probing, time-aligned PCM extraction and keyframe sampling that
+keeps local changes. CPU is the default. Hardware decode measurements use synthetic input.
+[Media interfaces and measurements](docs/MEDIA.md)
+
 Present in this repository:
 
 - Architecture, ownership boundaries, security rules and phased acceptance criteria.
@@ -50,8 +54,8 @@ Present in this repository:
 
 See [SQLite task storage](docs/STORAGE.md), [process supervision](docs/PROCESS_SUPERVISION.md), [bounded Mock scheduling](docs/SCHEDULER.md), [task state rules](docs/TASK_STATE.md) and [Rust checks](CONTRIBUTING.md).
 
-Planned work includes media probing and decoding, a subtitle-first transcript pipeline with local speech
-recognition, keyframe extraction and OCR, knowledge notes with timestamped evidence, Fast/Standard/Deep processing, Codex CLI
+Planned work includes a subtitle-first transcript pipeline with local speech recognition,
+integrating keyframes with OCR, knowledge notes with timestamped evidence, Fast/Standard/Deep processing, Codex CLI
 summaries, integrated transcript search, a native desktop UI and measured acceleration.
 
 ## Validate Phase 0

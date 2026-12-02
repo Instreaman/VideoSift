@@ -66,8 +66,19 @@ fn is_link(metadata: &Metadata) -> bool {
 
 /// Resolve only this path against a trusted absolute root. The current directory is never used.
 pub fn validate_local_file(root: &Path, input: &Path) -> Result<LocalSource, LocalFileError> {
-    let pending = prepare_file(root, input, |dir, name| dir.open_dir_nofollow(name))?;
-    identify(pending.open()?)
+    identify(open_authorized(root, input)?)
+}
+
+pub(crate) fn open_authorized(
+    root: &Path,
+    input: &Path,
+) -> Result<cap_std::fs::File, LocalFileError> {
+    let file = prepare_file(root, input, |dir, name| dir.open_dir_nofollow(name))?.open()?;
+    let metadata = file.metadata()?;
+    if is_link(&metadata) || !metadata.is_file() {
+        return Err(LocalFileError::NotRegular);
+    }
+    Ok(file)
 }
 
 /// Preflight classifies the input. Authorization is enforced again by the final open.
@@ -196,9 +207,6 @@ impl PendingFile<'_> {
 
 fn identify(mut file: cap_std::fs::File) -> Result<LocalSource, LocalFileError> {
     let before = file.metadata()?;
-    if is_link(&before) || !before.is_file() {
-        return Err(LocalFileError::NotRegular);
-    }
     let length = before.len();
     if length == 0 {
         return Err(LocalFileError::Empty);
