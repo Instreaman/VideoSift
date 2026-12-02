@@ -34,6 +34,12 @@ const MIGRATIONS: &[&str] = &[
         cache_key TEXT NOT NULL,
         PRIMARY KEY(cache_key, task_id)
      ) STRICT;",
+    "CREATE TABLE task_result (
+        digest TEXT PRIMARY KEY CHECK(length(digest) = 64),
+        content BLOB NOT NULL
+     ) STRICT;
+     ALTER TABLE processing_task RENAME COLUMN output_ref TO legacy_output_ref;
+     ALTER TABLE processing_task ADD COLUMN output_ref TEXT REFERENCES task_result(digest);",
 ];
 
 fn checked_version(connection: &Connection, application_id: i32) -> Result<i32, StorageError> {

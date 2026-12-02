@@ -137,7 +137,7 @@ impl<'a> MockRun<'a> {
     pub fn complete(mut self) -> Result<StageResult, RunError> {
         let execution = dispatch(&mut self.scheduler, Step::Provider)?;
         let key = stage_key(Stage::Summary, Some(self.worker_identity))?;
-        let (_, result) = stage_output(self.store, &key, self.task, || {
+        let (summary, result) = stage_output(self.store, &key, self.task, || {
             let mut summary = b"Mock summary: ".to_vec();
             summary.extend_from_slice(&self.transcript);
             MockProvider::finish(&mut self.scheduler, execution, Outcome::Success)?;
@@ -147,7 +147,7 @@ impl<'a> MockRun<'a> {
             self.scheduler.deliver(execution, Outcome::Success)?;
         }
         self.store
-            .complete(&self.ticket, self.worker_key.as_str(), key.as_str())?;
+            .complete(&self.ticket, self.worker_key.as_str(), &summary.bytes)?;
         Ok(result)
     }
 }

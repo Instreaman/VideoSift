@@ -18,7 +18,7 @@ fn cancellation_and_completion_follow_commit_order() {
     first.save_checkpoint(&ticket, "worker-done").unwrap();
     assert_eq!(second.cancel(task).unwrap(), TaskState::CancelRequested);
     assert!(matches!(
-        first.complete(&ticket, "final", "result"),
+        first.complete(&ticket, "final", b"result"),
         Err(StorageError::Transition(_))
     ));
     let rejected = second.task(task).unwrap();
@@ -30,18 +30,21 @@ fn cancellation_and_completion_follow_commit_order() {
     let task = first.submit().unwrap();
     let ticket = first.dispatch(task).unwrap();
     assert!(matches!(
-        first.complete(&ticket, "final", " "),
+        first.complete(&ticket, " ", b"result"),
         Err(StorageError::InvalidReference)
     ));
     assert_eq!(second.task(task).unwrap().checkpoint, None);
-    first.complete(&ticket, "final", "result").unwrap();
+    first.complete(&ticket, "final", b"result").unwrap();
     assert_eq!(second.cancel(task).unwrap(), TaskState::Succeeded);
     assert!(matches!(
-        first.complete(&ticket, "other", "other"),
+        first.complete(&ticket, "other", b"other"),
         Err(StorageError::StaleExecution)
     ));
     let committed = second.task(task).unwrap();
-    assert_eq!(committed.output_ref.as_deref(), Some("result"));
+    assert_eq!(
+        committed.output_ref.as_deref(),
+        Some(blake3::hash(b"result").to_hex().as_str())
+    );
     assert_eq!(committed.checkpoint.as_deref(), Some("final"));
 }
 
@@ -57,7 +60,7 @@ fn failed_commit_keeps_checkpoint_and_ticket_available_for_retry() {
     reader
         .execute_batch("BEGIN; SELECT state FROM processing_task;")
         .unwrap();
-    let error = writer.complete(&ticket, "final", "result").unwrap_err();
+    let error = writer.complete(&ticket, "final", b"result").unwrap_err();
     assert!(
         matches!(error, StorageError::Database(ref e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy)),
         "{error}"
@@ -67,8 +70,38 @@ fn failed_commit_keeps_checkpoint_and_ticket_available_for_retry() {
     assert_eq!(previous.state, TaskState::Running);
     assert_eq!(previous.checkpoint.as_deref(), Some("step-a"));
     assert_eq!(previous.output_ref, None);
-    writer.complete(&ticket, "final", "result").unwrap();
+    assert_eq!(writer.task_result(task).unwrap(), None);
+    let result_rows: usize = reader
+        .query_row("SELECT count(*) FROM task_result", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(result_rows, 0);
+    writer.complete(&ticket, "final", b"result").unwrap();
     assert_eq!(writer.task(task).unwrap().state, TaskState::Succeeded);
+}
+
+#[test]
+fn corrupted_durable_result_cannot_be_read_or_reused_for_a_new_task() {
+    let dir = tempdir().unwrap();
+    let mut store = TaskStore::open(dir.path()).unwrap();
+    let original = store.submit().unwrap();
+    let ticket = store.dispatch(original).unwrap();
+    store.complete(&ticket, "done", b"original").unwrap();
+    let db = Connection::open(dir.path().join("tasks.sqlite3")).unwrap();
+    db.execute("UPDATE task_result SET content = ?1", [b"replaced"])
+        .unwrap();
+    assert!(matches!(
+        store.task_result(original),
+        Err(StorageError::ResultIntegrity)
+    ));
+    let second = store.submit().unwrap();
+    let ticket = store.dispatch(second).unwrap();
+    assert!(matches!(
+        store.complete(&ticket, "done", b"original"),
+        Err(StorageError::ResultIntegrity)
+    ));
+    assert_eq!(store.task(second).unwrap().state, TaskState::Running);
+    assert_eq!(store.task_result(second).unwrap(), None);
+    store.complete(&ticket, "done", b"another").unwrap();
 }
 
 #[test]
@@ -86,14 +119,17 @@ fn simultaneous_writers_only_publish_the_winning_outcome() {
         canceller.cancel(task).unwrap()
     });
     gate.wait();
-    let complete = completer.complete(&ticket, "final", "result");
+    let complete = completer.complete(&ticket, "final", b"result");
     let state = cancel.join().unwrap();
     let record = observer.task(task).unwrap();
     assert_eq!(record.state, state);
     match state {
         TaskState::Succeeded => {
             complete.unwrap();
-            assert_eq!(record.output_ref.as_deref(), Some("result"));
+            assert_eq!(
+                record.output_ref.as_deref(),
+                Some(blake3::hash(b"result").to_hex().as_str())
+            );
             assert_eq!(record.checkpoint.as_deref(), Some("final"));
         }
         TaskState::CancelRequested => {
@@ -129,7 +165,7 @@ fn restart_requires_explicit_resume_and_revokes_all_previous_tickets() {
     store.pause(paused).unwrap();
     let finished = store.submit().unwrap();
     let ticket = store.dispatch(finished).unwrap();
-    store.complete(&ticket, "final", "result").unwrap();
+    store.complete(&ticket, "final", b"result").unwrap();
     let surviving_writer = store.writer().unwrap();
     drop(store);
     assert!(matches!(
@@ -155,7 +191,7 @@ fn restart_requires_explicit_resume_and_revokes_all_previous_tickets() {
     assert_eq!(reopened.task(paused).unwrap().state, TaskState::Paused);
     assert_eq!(
         reopened.task(finished).unwrap().output_ref.as_deref(),
-        Some("result")
+        Some(blake3::hash(b"result").to_hex().as_str())
     );
     for (id, old) in active {
         let recovered = reopened.task(id).unwrap();
@@ -166,7 +202,7 @@ fn restart_requires_explicit_resume_and_revokes_all_previous_tickets() {
             Err(StorageError::Transition(_))
         ));
         assert!(matches!(
-            reopened.complete(&old, "late", "old"),
+            reopened.complete(&old, "late", b"old"),
             Err(StorageError::StaleExecution)
         ));
         assert_eq!(reopened.resume(id).unwrap(), TaskState::Queued);
@@ -180,14 +216,14 @@ fn restart_requires_explicit_resume_and_revokes_all_previous_tickets() {
             Err(StorageError::StaleExecution)
         ));
         assert!(matches!(
-            reopened.complete(&old, "late", "old"),
+            reopened.complete(&old, "late", b"old"),
             Err(StorageError::StaleExecution)
         ));
         assert_eq!(
             reopened.task(id).unwrap().checkpoint.as_deref(),
             Some("saved")
         );
-        reopened.complete(&current, "fresh", "new").unwrap();
+        reopened.complete(&current, "fresh", b"new").unwrap();
     }
 }
 
@@ -274,16 +310,17 @@ fn hot_journal_is_checked_using_the_last_committed_version() {
         .unwrap();
         std::process::exit(0);
     }
-    for version in [3, 500] {
+    for newer_version in [None, Some(500)] {
         let dir = tempdir().unwrap();
         let mut store = TaskStore::open(dir.path()).unwrap();
         let task = store.submit().unwrap();
         store.dispatch(task).unwrap();
         drop(store);
         let path = dir.path().join("tasks.sqlite3");
-        let db = Connection::open(&path).unwrap();
-        db.pragma_update(None, "user_version", version).unwrap();
-        drop(db);
+        if let Some(version) = newer_version {
+            let db = Connection::open(&path).unwrap();
+            db.pragma_update(None, "user_version", version).unwrap();
+        }
         let status = Command::new(env::current_exe().unwrap())
             .args([
                 "--exact",
@@ -298,7 +335,7 @@ fn hot_journal_is_checked_using_the_last_committed_version() {
         assert_ne!(&before[..8], &[0; 8]);
         let main_before = fs::read(&path).unwrap();
         let opened = TaskStore::open(dir.path());
-        if version == 500 {
+        if newer_version.is_some() {
             assert!(matches!(opened, Err(StorageError::NewerVersion(500))));
             assert!(fs::read(path).unwrap() == main_before);
             assert!(fs::read(journal).unwrap() == before);

@@ -82,6 +82,33 @@ fn backups(dir: &TempDir) -> Vec<PathBuf> {
 }
 
 #[test]
+fn version_three_refs_do_not_resolve_to_new_results_with_the_same_identifier() {
+    let (dir, _, db) = version_one();
+    db.execute_batch(MIGRATIONS[1]).unwrap();
+    db.execute_batch(MIGRATIONS[2]).unwrap();
+    db.pragma_update(None, "user_version", 3).unwrap();
+    let digest = blake3::hash(b"new result").to_hex().to_string();
+    db.execute(
+        "INSERT INTO processing_task(state, output_ref) VALUES ('succeeded', ?1)",
+        [&digest],
+    )
+    .unwrap();
+    let old = db.last_insert_rowid();
+    drop(db);
+
+    let mut store = TaskStore::open(dir.path()).unwrap();
+    let new = store.submit().unwrap();
+    let ticket = store.dispatch(new).unwrap();
+    store.complete(&ticket, "done", b"new result").unwrap();
+    assert_eq!(store.task(old).unwrap().output_ref, Some(digest));
+    assert!(matches!(
+        store.task_result(old),
+        Err(StorageError::LegacyResultUnavailable)
+    ));
+    assert_eq!(store.task_result(new).unwrap().unwrap(), b"new result");
+}
+
+#[test]
 fn migration_backs_up_committed_wal_rows_before_schema_change_and_recovery() {
     let (dir, _path, db) = version_one();
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;")

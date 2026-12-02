@@ -36,6 +36,10 @@ pub enum StorageError {
     StaleExecution,
     #[error("Expected a nonempty reference of at most 1024 bytes without control characters")]
     InvalidReference,
+    #[error("This task predates durable results; its original bytes cannot be verified")]
+    LegacyResultUnavailable,
+    #[error("Published task result is missing or failed integrity verification")]
+    ResultIntegrity,
     #[error("Cache artifact is missing or failed integrity verification; regenerate the stage")]
     CacheIntegrity,
     #[error("An unfinished task still references different content for this cache key")]
@@ -184,7 +188,8 @@ impl TaskStore {
     pub fn task(&self, task: i64) -> Result<StoredTask, StorageError> {
         self.connection
             .query_row(
-                "SELECT state, checkpoint, output_ref FROM processing_task WHERE id = ?1",
+                "SELECT state, checkpoint, coalesce(output_ref, legacy_output_ref)
+                 FROM processing_task WHERE id = ?1",
                 [task],
                 |row| {
                     Ok(StoredTask {
@@ -196,6 +201,29 @@ impl TaskStore {
             )
             .optional()?
             .ok_or(StorageError::UnknownTask(task))
+    }
+
+    /// Read the exact bytes committed by this task. Unfinished or unsuccessful tasks have no result.
+    pub fn task_result(&self, task: i64) -> Result<Option<Vec<u8>>, StorageError> {
+        let (state, digest, content): (TaskState, Option<String>, Option<Vec<u8>>) = self
+            .connection
+            .query_row(
+                "SELECT t.state, t.output_ref, r.content FROM processing_task t
+                 LEFT JOIN task_result r ON r.digest = t.output_ref WHERE t.id = ?1",
+                [task],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?
+            .ok_or(StorageError::UnknownTask(task))?;
+        if state != TaskState::Succeeded {
+            return Ok(None);
+        }
+        let digest = digest.ok_or(StorageError::LegacyResultUnavailable)?;
+        let content = content.ok_or(StorageError::ResultIntegrity)?;
+        if blake3::hash(&content).to_hex().as_str() != digest {
+            return Err(StorageError::ResultIntegrity);
+        }
+        Ok(Some(content))
     }
 
     /// Discover interrupted tasks in stable pages. Pass zero for the first page.
@@ -283,21 +311,15 @@ impl TaskStore {
         self.settle(ticket, TaskEvent::PauseAcknowledged, Some(checkpoint), None)
     }
 
-    /// The caller stages and validates the referenced artifacts before publication.
+    /// Commit the validated result bytes, their immutable reference and the final state together.
     pub fn complete(
         &mut self,
         ticket: &ExecutionTicket,
         checkpoint: &str,
-        output_ref: &str,
+        content: &[u8],
     ) -> Result<(), StorageError> {
         validate_reference(checkpoint)?;
-        validate_reference(output_ref)?;
-        self.settle(
-            ticket,
-            TaskEvent::Complete,
-            Some(checkpoint),
-            Some(output_ref),
-        )
+        self.settle(ticket, TaskEvent::Complete, Some(checkpoint), Some(content))
     }
 
     fn settle(
@@ -305,16 +327,34 @@ impl TaskStore {
         ticket: &ExecutionTicket,
         event: TaskEvent,
         checkpoint: Option<&str>,
-        output_ref: Option<&str>,
+        content: Option<&[u8]>,
     ) -> Result<(), StorageError> {
+        let digest = content.map(|bytes| blake3::hash(bytes).to_hex().to_string());
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let next = execution_state(&tx, ticket)?.transition(event)?;
+        if let (Some(bytes), Some(digest)) = (content, &digest) {
+            let inserted = tx.execute(
+                "INSERT INTO task_result(digest, content) VALUES (?1, ?2)
+                 ON CONFLICT(digest) DO NOTHING",
+                params![digest, bytes],
+            )?;
+            if inserted == 0 {
+                let identical: bool = tx.query_row(
+                    "SELECT content = ?2 FROM task_result WHERE digest = ?1",
+                    params![digest, bytes],
+                    |r| r.get(0),
+                )?;
+                if !identical {
+                    return Err(StorageError::ResultIntegrity);
+                }
+            }
+        }
         tx.execute(
             "UPDATE processing_task SET state = ?1, execution = NULL,
             checkpoint = coalesce(?2, checkpoint), output_ref = ?3 WHERE id = ?4",
-            params![next, checkpoint, output_ref, ticket.task],
+            params![next, checkpoint, digest, ticket.task],
         )?;
         tx.commit()?;
         Ok(())
