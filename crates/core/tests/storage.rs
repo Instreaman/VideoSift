@@ -270,6 +270,11 @@ fn newer_version_committed_only_in_wal_survives_read_only_preflight() {
     let dir = tempdir().unwrap();
     drop(TaskStore::open(dir.path()).unwrap());
     let path = dir.path().join("tasks.sqlite3");
+    let original_version: i32 = Connection::open(&path)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert!((1..500).contains(&original_version));
     let result = Command::new(env::current_exe().unwrap())
         .args([
             "--exact",
@@ -281,7 +286,7 @@ fn newer_version_committed_only_in_wal_survives_read_only_preflight() {
     assert!(result.success());
     let wal = dir.path().join("tasks.sqlite3-wal");
     let main_before = fs::read(&path).unwrap();
-    assert_eq!(&main_before[60..64], &3_i32.to_be_bytes());
+    assert_eq!(&main_before[60..64], &original_version.to_be_bytes());
     let wal_before = fs::read(&wal).unwrap();
     assert!(wal_before.len() > 32);
     assert!(matches!(
