@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use videosift_core::worker::{HandshakeError, probe_worker};
+use videosift_core::worker::{CpuTranscription, HandshakeError, cpu_transcribe, probe_worker};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -26,6 +26,74 @@ async fn real_worker_handshake() {
     probe_worker(&python(), &root().join("worker/main.py"))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn supervised_cpu_session_validates_the_video_and_fixed_input_slot() {
+    let directory = tempfile::tempdir().unwrap();
+    let entry = directory.path().join("worker.py");
+    std::fs::write(
+        &entry,
+        r#"import json,sys
+assert sys.argv[2] == '--cpu-transcribe'
+assert sys.argv[5] == 'video'
+hello=json.loads(sys.stdin.readline())
+print(json.dumps({"jsonrpc":"2.0","id":hello["id"],"result":{
+    "protocol_version":"0.1.0","task_id":None,"server_name":"worker",
+    "capabilities":["inference.transcribe"]}}), flush=True)
+req=json.loads(sys.stdin.readline())
+assert req["params"]["audio"]["artifact_path"] == "audio/input.wav"
+assert req["params"]["audio"]["size_bytes"] == 3
+print(json.dumps({"jsonrpc":"2.0","id":req["id"],"result":{
+    "protocol_version":"0.1.0","task_id":"task","video_id":"wrong",
+    "language":"zh","segments":[]}}), flush=True)
+"#,
+    )
+    .unwrap();
+    let input = CpuTranscription {
+        model_root: directory.path(),
+        artifact_root: directory.path(),
+        video_id: "video",
+        task_id: "task",
+        language: "zh",
+        content_hash: blake3::hash(b"abc"),
+        size_bytes: 3,
+    };
+    assert!(matches!(
+        cpu_transcribe(&python(), &entry, input, None).await,
+        Err(HandshakeError::InvalidResponse)
+    ));
+}
+
+#[tokio::test]
+#[ignore = "requires authorized model files and synthetic PCM input"]
+async fn supervised_real_cpu_transcription() {
+    let python = PathBuf::from(std::env::var_os("VIDEOSIFT_CPU_PYTHON").unwrap());
+    let models = PathBuf::from(std::env::var_os("VIDEOSIFT_CPU_MODELS").unwrap());
+    let source = PathBuf::from(std::env::var_os("VIDEOSIFT_CPU_AUDIO").unwrap());
+    let audio = std::fs::read(source).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let slot = directory.path().join("audio");
+    std::fs::create_dir(&slot).unwrap();
+    std::fs::write(slot.join("input.wav"), &audio).unwrap();
+    let entry = root().join("worker/main.py");
+    let input = |model_root| CpuTranscription {
+        model_root,
+        artifact_root: directory.path(),
+        video_id: "synthetic_video",
+        task_id: "cpu_smoke",
+        language: "zh",
+        content_hash: blake3::hash(&audio),
+        size_bytes: audio.len() as u64,
+    };
+    let result = cpu_transcribe(&python, &entry, input(&models), None)
+        .await
+        .unwrap();
+    assert!(!result["segments"].as_array().unwrap().is_empty());
+    assert!(matches!(
+        cpu_transcribe(&python, &entry, input(directory.path()), None).await,
+        Err(HandshakeError::Inference)
+    ));
 }
 
 #[tokio::test]

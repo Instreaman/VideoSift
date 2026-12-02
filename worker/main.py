@@ -1,6 +1,7 @@
 """Start the isolated Worker using the connection owner's monotonic deadline."""
 
 import os
+import re
 import runpy
 import sys
 import time
@@ -10,7 +11,8 @@ from threading import Timer
 
 def main() -> int:
     mock = sys.argv[2:] == ["--mock-transcribe"]
-    if len(sys.argv) != 2 and not mock:
+    cpu = len(sys.argv) == 6 and sys.argv[2] == "--cpu-transcribe"
+    if len(sys.argv) != 2 and not mock and not cpu:
         return 2
     now = time.monotonic_ns()
     arg = sys.argv[1]
@@ -25,8 +27,21 @@ def main() -> int:
     timer = Timer(remaining / 1e9, os._exit, args=(2,))
     timer.start()
     try:
-        protocol = runpy.run_path(str(Path(__file__).with_name("protocol.py")))
-        return protocol["serve"](timer, mock)
+        entry = Path(__file__)
+        protocol = runpy.run_path(str(entry.with_name("protocol.py")))
+        backend = None
+        if cpu:
+            model_root, artifact_root = (Path(path) for path in sys.argv[3:5])
+            video_id = sys.argv[5]
+            if not (
+                model_root.is_absolute()
+                and artifact_root.is_absolute()
+                and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", video_id)
+            ):
+                return 2
+            inference = runpy.run_path(str(entry.with_name("cpu_inference.py")))
+            backend = inference["make_transcriber"](model_root, artifact_root, video_id)
+        return protocol["serve"](timer, mock, backend)
     except OSError:
         return 2
     finally:

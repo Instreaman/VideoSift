@@ -27,13 +27,79 @@ pub enum HandshakeError {
     InvalidParams,
     #[error("unknown mock audio reference")]
     UnknownAudio,
+    #[error("CPU transcription failed")]
+    Inference,
     #[error("worker exited unexpectedly")]
     UnexpectedExit,
 }
 
+/// A fixed PCM artifact in a task directory writable only by the trusted caller.
+/// The caller must keep both directories and their contents stable for the session.
+pub struct CpuTranscription<'a> {
+    pub model_root: &'a Path,
+    pub artifact_root: &'a Path,
+    pub video_id: &'a str,
+    pub task_id: &'a str,
+    pub language: &'a str,
+    pub content_hash: blake3::Hash,
+    pub size_bytes: u64,
+}
+
+/// Run one CPU transcription in the same supervised lifecycle as the synthetic Worker.
+pub async fn cpu_transcribe(
+    python: &Path,
+    entry: &Path,
+    input: CpuTranscription<'_>,
+    cancellation: Option<watch::Receiver<bool>>,
+) -> Result<Value, HandshakeError> {
+    if !valid_id(input.task_id)
+        || !valid_id(input.video_id)
+        || !matches!(input.language, "zh" | "en" | "ja" | "ko" | "yue" | "auto")
+        || !input.model_root.is_absolute()
+        || !input.artifact_root.is_absolute()
+        || !(1..=1_985_536).contains(&input.size_bytes)
+    {
+        return Err(HandshakeError::InvalidParams);
+    }
+    let mut args = vec![
+        "--cpu-transcribe".into(),
+        input.model_root.as_os_str().into(),
+        input.artifact_root.as_os_str().into(),
+        input.video_id.into(),
+    ];
+    let request = Transcription {
+        task_id: input.task_id,
+        language: input.language,
+        audio: json!({"artifact_path":"audio/input.wav","size_bytes":input.size_bytes,
+            "content_hash":input.content_hash.to_hex().as_str()}),
+        video_id: Some(input.video_id),
+        timeout: Duration::from_secs(60),
+    };
+    session(python, entry, Some(request), cancellation, &mut args)
+        .await?
+        .ok_or(HandshakeError::InvalidResponse)
+}
+
+struct Transcription<'a> {
+    task_id: &'a str,
+    language: &'a str,
+    audio: Value,
+    video_id: Option<&'a str>,
+    timeout: Duration,
+}
+
+fn valid_id(id: &str) -> bool {
+    (1..=128).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
 /// Probe a trusted isolated Python environment and Worker entry point, then reap the process.
 pub async fn probe_worker(python: &Path, entry: &Path) -> Result<(), HandshakeError> {
-    session(python, entry, None, None).await.map(|_| ())
+    session(python, entry, None, None, &mut Vec::new())
+        .await
+        .map(|_| ())
 }
 
 /// Run one synthetic transcription against the virtual audio/mock.bin artifact.
@@ -65,25 +131,34 @@ async fn mock_transcribe_inner(
     language: &str,
     cancellation: Option<watch::Receiver<bool>>,
 ) -> Result<Value, HandshakeError> {
-    if task_id.is_empty()
-        || task_id.len() > 128
-        || !task_id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-        || !(2..=35).contains(&language.chars().count())
-    {
+    if !valid_id(task_id) || !(2..=35).contains(&language.chars().count()) {
         return Err(HandshakeError::InvalidParams);
     }
-    session(python, entry, Some((task_id, language)), cancellation)
-        .await?
-        .ok_or(HandshakeError::InvalidResponse)
+    let request = Transcription {
+        task_id,
+        language,
+        audio: json!({"artifact_path":"audio/mock.bin","size_bytes":3,
+            "content_hash":blake3::hash(b"abc").to_hex().as_str()}),
+        video_id: None,
+        timeout: Duration::from_secs(3),
+    };
+    session(
+        python,
+        entry,
+        Some(request),
+        cancellation,
+        &mut vec!["--mock-transcribe".into()],
+    )
+    .await?
+    .ok_or(HandshakeError::InvalidResponse)
 }
 
 async fn session(
     python: &Path,
     entry: &Path,
-    transcription: Option<(&str, &str)>,
+    transcription: Option<Transcription<'_>>,
     mut cancellation: Option<watch::Receiver<bool>>,
+    args: &mut Vec<std::ffi::OsString>,
 ) -> Result<Option<Value>, HandshakeError> {
     if !entry.is_absolute() {
         return Err(ProcessError::InvalidProgram.into());
@@ -97,16 +172,17 @@ async fn session(
         program: python.into(),
         args: vec!["-I".into(), entry.into(), "--supervised".into()],
     };
-    if transcription.is_some() {
-        spec.args.push("--mock-transcribe".into());
-    }
+    spec.args.append(args);
+    let response_budget = transcription
+        .as_ref()
+        .map_or(Duration::from_secs(3), |r| r.timeout);
     let deadline = Instant::now() + Duration::from_secs(5);
     let execution = supervisor
         .dispatch(
             spec,
             Limits {
                 pipe_chunks: 4,
-                run_timeout: Duration::from_secs(10),
+                run_timeout: Duration::from_secs(7) + response_budget,
                 cancel_grace: Duration::from_millis(200),
                 cleanup_timeout: Duration::from_secs(5),
             },
@@ -155,7 +231,7 @@ async fn exchange_and_drain(
     supervisor: &mut ProcessSupervisor,
     execution: Execution,
     deadline: Instant,
-    transcription: Option<(&str, &str)>,
+    transcription: Option<Transcription<'_>>,
 ) -> Result<Option<Value>, HandshakeError> {
     let mut frames = Frames::default();
     let mut result = match timeout_at(
@@ -169,12 +245,12 @@ async fn exchange_and_drain(
     };
     let mut transcript = None;
     if result.is_ok()
-        && let Some((task_id, language)) = transcription
+        && let Some(request) = transcription
     {
-        let response_deadline = Instant::now() + Duration::from_secs(3);
+        let response_deadline = Instant::now() + request.timeout;
         result = match timeout_at(
             response_deadline,
-            transcribe(supervisor, execution, &mut frames, task_id, language),
+            transcribe(supervisor, execution, &mut frames, request),
         )
         .await
         {
@@ -292,7 +368,7 @@ async fn exchange(
     supervisor: &mut ProcessSupervisor,
     execution: Execution,
     frames: &mut Frames,
-    mock: bool,
+    needs_transcribe: bool,
 ) -> Result<(), HandshakeError> {
     let mut request = serde_json::to_vec(&json!({"jsonrpc":"2.0","id":"hello","method":"system.handshake",
         "params":{"protocol_version":"0.1.0","client_name":"core","task_id":null,"capabilities":[]}})).expect("static JSON");
@@ -306,7 +382,7 @@ async fn exchange(
         && HANDSHAKE.is_valid(result)
         && result["server_name"] == "worker"
         && let Some(capabilities) = result["capabilities"].as_array()
-        && (!mock || capabilities.iter().any(|cap| cap == "inference.transcribe"))
+        && (!needs_transcribe || capabilities.iter().any(|cap| cap == "inference.transcribe"))
     {
         return Ok(());
     }
@@ -327,10 +403,15 @@ async fn transcribe(
     supervisor: &mut ProcessSupervisor,
     execution: Execution,
     frames: &mut Frames,
-    task: &str,
-    language: &str,
+    transcription: Transcription<'_>,
 ) -> Result<Value, HandshakeError> {
-    let audio = json!({"artifact_path":"audio/mock.bin","size_bytes":3,"content_hash":blake3::hash(b"abc").to_hex().as_str()});
+    let Transcription {
+        task_id: task,
+        language,
+        audio,
+        video_id,
+        ..
+    } = transcription;
     let mut request = serde_json::to_vec(
         &json!({"jsonrpc":"2.0","method":"inference.transcribe","id":"transcribe","params":{
         "protocol_version":"0.1.0","task_id":task,"language":language,"audio":audio}}),
@@ -356,9 +437,19 @@ async fn transcribe(
         {
             return Err(HandshakeError::UnknownAudio);
         }
+        if frame
+            == envelope(json!({"code":1005,"message":message,"data":{
+            "protocol_version":"0.1.0","task_id":task,"code":"inference","message":message,"recoverable":false}}))
+        {
+            return Err(HandshakeError::Inference);
+        }
     }
     let result = success_payload(&frame, "transcribe").ok_or(HandshakeError::InvalidResponse)?;
-    if !TRANSCRIPT.is_valid(result) || result["task_id"] != task || result["language"] != language {
+    if !TRANSCRIPT.is_valid(result)
+        || result["task_id"] != task
+        || result["language"] != language
+        || video_id.is_some_and(|video_id| result["video_id"] != video_id)
+    {
         return Err(HandshakeError::InvalidResponse);
     }
     let mut evidence = HashSet::new();

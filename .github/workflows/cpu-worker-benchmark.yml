@@ -1,0 +1,73 @@
+name: Opt-in CPU Worker benchmark
+
+on:
+  pull_request:
+    types: [labeled, synchronize]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.labels.*.name, 'cpu-worker-benchmark'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install isolated CPU dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng libgl1
+          python -m pip install uv==0.13.6
+          uv sync --project worker --locked --extra cpu
+      - name: Prepare upstream models and synthesize PCM
+        shell: bash
+        run: |
+          mkdir -p .artifacts/cpu-benchmark
+          cd .artifacts/cpu-benchmark
+          asr='https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07'
+          ocr='https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.8.0/onnx/PP-OCRv4'
+          vad='https://raw.githubusercontent.com/snakers4/silero-vad/6478567951ae5c9979ad7b234185b5515f4be7a1/src/silero_vad/data'
+          curl -fsSL --retry 2 --max-time 180 --max-filesize 240000000 -O "$asr/model.int8.onnx"
+          curl -fsSL --retry 2 --max-time 90 --max-filesize 320000 -O "$asr/tokens.txt"
+          curl -fsSL --retry 2 --max-time 90 --max-filesize 2400000 -O "$vad/silero_vad.onnx"
+          curl -fsSL --retry 2 --max-time 90 --max-filesize 33554432 \
+            -O "$ocr/det/ch_PP-OCRv4_det_mobile.onnx" \
+            -O "$ocr/rec/ch_PP-OCRv4_rec_mobile.onnx" \
+            -O "$ocr/cls/ch_ppocr_mobile_v2.0_cls_mobile.onnx"
+          espeak-ng -v cmn -w original.wav '今天我们测试中文语音识别'
+          python - <<'PY'
+          import audioop
+          import wave
+          with wave.open("original.wav", "rb") as source:
+              pcm, _ = audioop.ratecv(
+                  source.readframes(source.getnframes()),
+                  source.getsampwidth(),
+                  source.getnchannels(),
+                  source.getframerate(),
+                  16000,
+                  None,
+              )
+          with wave.open("mandarin.wav", "wb") as output:
+              output.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+              output.writeframes(pcm)
+          PY
+      - name: Measure CPU ASR, VAD and OCR
+        run: |
+          worker/.venv/bin/python worker/benchmark_cpu.py .artifacts/cpu-benchmark .artifacts/cpu-benchmark/mandarin.wav '今天我们测试中文语音识别'
+      - name: Verify real supervised transcription
+        run: |
+          export VIDEOSIFT_CPU_PYTHON="$PWD/worker/.venv/bin/python"
+          export VIDEOSIFT_CPU_MODELS="$PWD/.artifacts/cpu-benchmark"
+          export VIDEOSIFT_CPU_AUDIO="$VIDEOSIFT_CPU_MODELS/mandarin.wav"
+          cargo test --locked -p videosift-core --test worker supervised_real_cpu_transcription -- --ignored

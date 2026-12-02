@@ -44,3 +44,17 @@ Worker 在内存中匹配引用，不打开文件。每次返回固定的合成 
 取消或响应超时后，监管器关闭 stdin、丢弃待消费输出，并在 200 毫秒合作期限后终止仍运行的进程树。
 仅在监管器确认回收后返回 Cancelled 或 Timeout。回收失败以监管错误返回。成功结果在回收确认后一次性交付。
 转写响应期限为 3 秒，握手和回收各有独立期限。
+
+## 可选的离线 CPU 推理
+
+`uv sync --project worker --locked --extra cpu` 安装锁定的 CPU 依赖。常规 Worker 与 CI 仍可使用默认的
+Mock 环境。安装和模型文件来源、许可及复现实验见 [CPU Worker](../docs/CPU_WORKER.md)。
+
+Rust `worker::cpu_transcribe` 使用同一监管器和 `inference.transcribe` 契约。调用方提供受信任的模型目录、
+单任务私有 artifact 目录和视频标识。Worker 只接受 `audio/input.wav`，验证实际长度和 BLAKE3 后从已校验
+字节解码。支持最长 60 秒的 16 kHz 单声道 16 位 PCM WAV。VAD 按采样点输出语音区间，ASR 返回对应的
+毫秒半开片段。失败返回结构化 inference 错误或由监管器报告异常退出。响应预算 60 秒，支持原有取消与回收。
+
+同一 Python 引擎实例按需加载、复用匹配的 ASR 会话和 OCR/VAD 会话，`release()` 丢弃会话引用。
+当前 Rust 接口为单次受监管调用，以进程退出作为最终资源回收边界。OCR 已实现本地 Python 调用和基准，
+后续系统集成可在定义共享 OCR 契约后接入 Rust 调度。
