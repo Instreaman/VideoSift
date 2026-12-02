@@ -17,7 +17,7 @@ from referencing import Registry, Resource
 from referencing.exceptions import NoSuchResource
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA_NAMES = ("domain.schema.json", "rpc.schema.json")
+SCHEMA_NAMES = ("domain.schema.json", "rpc.schema.json", "knowledge.schema.json")
 SKIP_DIRECTORIES = {
     ".git",
     ".venv",
@@ -122,6 +122,13 @@ def validate_semantics(value: Any) -> None:
         require(len(identifiers) == len(set(identifiers)), "Duplicate knowledge item ID")
         for item in value["items"]:
             require(set(item["evidence_ids"]) <= evidence, "Unknown evidence reference")
+    if "notes" in value and "summary" in value:
+        item_ids = {item["knowledge_item_id"] for item in value["summary"]["items"]}
+        citations = [citation["evidence_id"] for citation in value["citations"]]
+        require(len(citations) == len(set(citations)), "Duplicate citation")
+        require(set(citations) == set(value["summary"]["evidence_ids"]), "Citation ID mismatch")
+        for note in value["notes"]:
+            require(note["knowledge_item_id"] in item_ids, "Unknown note item reference")
     if "completed" in value and "total" in value and value["total"] is not None:
         require(value["completed"] <= value["total"], "Progress exceeds total")
     if "state" in value and "error" in value:

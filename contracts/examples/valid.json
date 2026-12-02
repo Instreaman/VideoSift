@@ -344,5 +344,48 @@
         }
       }
     }
+  },
+  {
+    "name": "cited_formula_note",
+    "schema": "knowledge.schema.json",
+    "instance": {
+      "schema_version": "1.0.0",
+      "summary": {
+        "protocol_version": "0.1.0",
+        "task_id": "task_1",
+        "video_id": "video_a",
+        "title": "Example",
+        "evidence_ids": [
+          "e1"
+        ],
+        "items": [
+          {
+            "knowledge_item_id": "item_1",
+            "text": "Synthetic equation",
+            "origin": "video",
+            "evidence_ids": [
+              "e1"
+            ],
+            "confidence": null,
+            "uncertainty": null
+          }
+        ]
+      },
+      "notes": [
+        {
+          "knowledge_item_id": "item_1",
+          "kind": "formula",
+          "expression": "x+y"
+        }
+      ],
+      "citations": [
+        {
+          "evidence_id": "e1",
+          "quote": "x+y",
+          "start_ms": 0,
+          "end_ms": 100
+        }
+      ]
+    }
   }
 ]

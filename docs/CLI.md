@@ -8,6 +8,8 @@
 
 ## 首次运行
 
+输入已有 Transcript 并导出学习笔记见[知识子命令](KNOWLEDGE.md)。下文示例为独立的 Phase 01 合成流水线。
+
 在 Windows PowerShell 中，从仓库根目录执行：
 
 ```powershell

@@ -1779,6 +1779,7 @@ dependencies = [
  "clap",
  "serde_json",
  "tempfile",
+ "tokio",
  "videosift-core",
 ]
 

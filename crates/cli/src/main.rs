@@ -1,3 +1,4 @@
+mod knowledge;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -12,7 +13,7 @@ use videosift_core::task::TaskState;
 #[command(
     name = "videosift",
     version,
-    about = "Run the VideoSift synthetic Mock pipeline"
+    about = "Run VideoSift tasks and export evidence-bound knowledge"
 )]
 struct Cli {
     /// Existing private directory for this CLI's tasks and cache.
@@ -24,6 +25,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Generate or inspect structured knowledge from a shared Transcript.
+    Knowledge {
+        #[command(subcommand)]
+        command: knowledge::Command,
+    },
     /// Create and execute a task with the built-in synthetic input.
     Run {
         /// Wait at the Worker checkpoint for 'continue' or 'cancel' on stdin.
@@ -78,7 +84,7 @@ impl From<StorageError> for Failure {
             }
             StorageError::NewerVersion(_) => "Task database requires a newer version of VideoSift",
             StorageError::ForeignDatabase => {
-                "Expected a VideoSift Mock CLI database; use a new private directory"
+                "Database belongs to a different pipeline; use a new private directory"
             }
             StorageError::CacheIntegrity => "Cache artifact failed integrity verification",
             StorageError::LegacyResultUnavailable => {
@@ -187,7 +193,11 @@ fn report_cache_result(task: i64, stage: &str, result: StageResult) -> bool {
 }
 
 fn execute(cli: Cli, id: &mut Option<i64>) -> Result<u8, Failure> {
+    if let Command::Knowledge { command } = cli.command {
+        return knowledge::run(&cli.data_dir, command, id);
+    }
     *id = match &cli.command {
+        Command::Knowledge { .. } => unreachable!(),
         Command::Run { .. } => None,
         Command::Status { task_id }
         | Command::Result { task_id }
@@ -204,6 +214,7 @@ fn execute(cli: Cli, id: &mut Option<i64>) -> Result<u8, Failure> {
         );
     }
     let (task, interactive) = match cli.command {
+        Command::Knowledge { .. } => unreachable!(),
         Command::Run { interactive } => (store.submit()?, interactive),
         Command::Resume {
             task_id,

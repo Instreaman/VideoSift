@@ -115,8 +115,8 @@ FTS5 trigram（短于三个字符另行处理）；记录短词、混合英文/�
 
 Provider 输入是限长、带 evidence_id 的不可信文本；输出区分 video、model_inference、
 external_knowledge。重要断言应关联原始证据；无证据时标明推断和不确定性，不伪造引文。
-Schema 草案只覆盖最小共同域，完整学习笔记字段（公式、代码、命令、步骤、复习题、术语全称）
-将在 Phase 5 增量版本化；不得用未校验的自由字典绕过契约。
+Phase 05 的[笔记契约](../contracts/knowledge.schema.json)复用最小共同域 Summary，增加版本化的
+公式、代码、命令、步骤、复习题、术语全称及带时间戳的引文。Rust 按实际派发的证据快照核对输出。
 
 Provider 接入前须检查实际安装版本的参数能力。模型 ID 与推理强度均不得预设可用；
 开发只用 Mock。JSON Schema 输出后仍作语义/证据校验。记录使用量缺失为 unknown，而非零。

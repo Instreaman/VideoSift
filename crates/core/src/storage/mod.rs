@@ -1,6 +1,7 @@
 //! SQLite ownership, schema upgrades and durable task transitions.
 
 pub mod cache;
+mod knowledge;
 mod migrations;
 mod publication;
 
@@ -242,15 +243,9 @@ impl TaskStore {
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let next = state(&tx, task)?.transition(TaskEvent::Dispatch)?;
-        let nonce = tx.query_row(
-            "UPDATE processing_task SET state = ?1, execution = randomblob(16)
-            WHERE id = ?2 RETURNING execution",
-            params![next, task],
-            |row| row.get(0),
-        )?;
+        let ticket = dispatch_in(&tx, task)?;
         tx.commit()?;
-        Ok(ExecutionTicket { task, nonce })
+        Ok(ticket)
     }
 
     pub fn cancel(&mut self, task: i64) -> Result<TaskState, StorageError> {
@@ -270,6 +265,12 @@ impl TaskStore {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let next = state(&tx, task)?.transition(event)?;
+        if next == TaskState::Cancelled {
+            tx.execute(
+                "UPDATE knowledge_request SET error=NULL WHERE task_id=?1",
+                [task],
+            )?;
+        }
         tx.execute(
             "UPDATE processing_task SET state = ?1 WHERE id = ?2",
             params![next, task],
@@ -359,6 +360,17 @@ impl TaskStore {
         tx.commit()?;
         Ok(())
     }
+}
+
+fn dispatch_in(connection: &Connection, task: i64) -> Result<ExecutionTicket, StorageError> {
+    let next = state(connection, task)?.transition(TaskEvent::Dispatch)?;
+    let nonce = connection.query_row(
+        "UPDATE processing_task SET state = ?1, execution = randomblob(16)
+         WHERE id = ?2 RETURNING execution",
+        params![next, task],
+        |row| row.get(0),
+    )?;
+    Ok(ExecutionTicket { task, nonce })
 }
 
 fn execution_state(
