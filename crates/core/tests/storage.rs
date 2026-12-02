@@ -71,7 +71,7 @@ fn failed_commit_keeps_checkpoint_and_ticket_available_for_retry() {
     assert_eq!(previous.checkpoint.as_deref(), Some("step-a"));
     assert_eq!(previous.output_ref, None);
     assert_eq!(writer.task_result(task).unwrap(), None);
-    let result_rows: usize = reader
+    let result_rows: i64 = reader
         .query_row("SELECT count(*) FROM task_result", [], |row| row.get(0))
         .unwrap();
     assert_eq!(result_rows, 0);
