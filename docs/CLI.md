@@ -28,6 +28,7 @@ Provider 缓存键绑定 Worker 的产物身份和内容摘要。
 | --- | --- |
 | `run [--interactive]` | 执行新的合成任务。交互模式提交 Worker 检查点后等待一行输入。 |
 | `status <task_id>` | 打开任务库并读出状态、检查点及结果引用。打开时执行正常启动恢复。 |
+| `result <task_id>` | 按任务读取已提交的 Mock 摘要、复核摘要值，输出含 `event`、`task_id`、`summary` 的 JSONL。 |
 | `cancel <task_id>` | 在任务库空闲时取消排队或中断的任务，终态保持稳定。活跃的交互运行在原终端输入 `cancel`。 |
 | `resume <task_id> [--interactive]` | 使用同一任务编号恢复到队列并执行；已入队的任务也可派发。终态拒绝恢复。 |
 
@@ -46,7 +47,10 @@ Provider 缓存键绑定 Worker 的产物身份和内容摘要。
 ## 输出与退出码
 
 正常输出采用 UTF-8 JSONL，每行一个事件，写完立即刷新。任务快照 `task` 包含
-`task_id`、`state`、`checkpoint` 和 `output_ref`；引用为阶段缓存键或 null。
+`task_id`、`state`、`checkpoint` 和 `output_ref`。检查点记录阶段缓存键。v4 起成功任务的
+`output_ref` 为最终正文的 BLAKE3 摘要，未发布时为 null。结果正文随任务库保留，清空阶段缓存后仍可读取。
+旧库升级后 `status` 保留原来的输出引用；旧成功任务的 `result` 返回存储错误（退出码 1），
+提示原始正文无法核实。对尚未成功的任务执行 `result` 返回退出码 2。
 `worker_checkpoint` 表示已持久化 Worker 检查点；`provider_completed` 表示结果引用
 已经提交。这两个事件的 `cache_hit` 表示该阶段复用了已核验的缓存。
 成功终态、检查点与结果引用由 core 在同一 SQLite 事务中发布。

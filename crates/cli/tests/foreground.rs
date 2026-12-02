@@ -46,6 +46,20 @@ fn cold_and_warm_runs_publish_the_same_result_for_distinct_tasks() {
     }
     assert_ne!(cold[3]["task_id"], warm[3]["task_id"]);
     assert_eq!(cold[3]["output_ref"], warm[3]["output_ref"]);
+    {
+        let mut store = videosift_core::storage::TaskStore::open_mock(dir.path()).unwrap();
+        assert_eq!(store.trim_cache(0).unwrap(), 0);
+    }
+    for run in [&cold, &warm] {
+        let id = run[3]["task_id"].as_str().unwrap();
+        let result = success(dir.path(), &["result", id]);
+        assert_eq!(
+            result,
+            [serde_json::json!({
+                "event": "result", "task_id": id, "summary": "Mock summary: 合成字幕：缓存与恢复。"
+            })]
+        );
+    }
 }
 
 #[test]
@@ -86,6 +100,9 @@ fn cancellation_settles_without_publishing_and_rejects_resume() {
     assert!(task["checkpoint"].is_string());
     assert!(task["output_ref"].is_null());
     let id = task["task_id"].as_str().unwrap();
+    let output = cli(dir.path()).args(["result", id]).output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
     assert_eq!(success(dir.path(), &["cancel", id])[0], *task);
     let denied = cli(dir.path()).args(["resume", id]).output().unwrap();
     assert_eq!(denied.status.code(), Some(2));
@@ -185,7 +202,7 @@ fn mock_commands_reject_an_existing_core_database_before_recovery() {
         .unwrap();
     let completed = core.submit().unwrap();
     let finished = core.dispatch(completed).unwrap();
-    core.complete(&finished, "original-final", "original-output")
+    core.complete(&finished, "original-final", b"original-output")
         .unwrap();
     drop(core);
     let path = dir.path().join("tasks.sqlite3");
@@ -193,6 +210,7 @@ fn mock_commands_reject_an_existing_core_database_before_recovery() {
     let id = task.to_string();
     for args in [
         vec!["status", &id],
+        vec!["result", &id],
         vec!["resume", &id],
         vec!["cancel", &id],
         vec!["run"],

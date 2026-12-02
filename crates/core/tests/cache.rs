@@ -37,6 +37,34 @@ fn objects(directory: &Path) -> Vec<PathBuf> {
 }
 
 #[test]
+fn published_results_survive_cache_replacement_eviction_and_restart() {
+    let dir = tempdir().unwrap();
+    let mut store = TaskStore::open(dir.path()).unwrap();
+    let key = stage(Stage::Summary).key("{}").unwrap();
+    let mut results = Vec::new();
+    for bytes in [b"first summary".as_slice(), b"second summary"] {
+        let task = store.submit().unwrap();
+        let ticket = store.dispatch(task).unwrap();
+        store.cache_put(&key, bytes, Some(task)).unwrap();
+        let cached = store.cache_get(&key, Some(task)).unwrap().unwrap();
+        store.complete(&ticket, "provider", &cached.bytes).unwrap();
+        results.push((task, bytes));
+    }
+    assert_eq!(store.trim_cache(0).unwrap(), 0);
+    assert!(objects(dir.path()).is_empty());
+    drop(store);
+
+    let store = TaskStore::open(dir.path()).unwrap();
+    for (task, expected) in results {
+        assert_eq!(store.task_result(task).unwrap().as_deref(), Some(expected));
+        assert_eq!(
+            store.task(task).unwrap().output_ref.as_deref(),
+            Some(blake3::hash(expected).to_hex().as_str())
+        );
+    }
+}
+
+#[test]
 fn canonical_key_matches_fixed_utf8_fixture_and_rejects_invalid_parameters() {
     let input = stage(Stage::Asr);
     let golden = r#"{"algorithm_version":"1","content_fingerprint":"片段","content_version":"1","dependencies":{},"inference_params":{"a":{"x":2,"y":1},"z":[0.5]},"key_version":2,"model":null,"model_version":null,"part_id":"p1","prompt_version":null,"schema_version":"1","source_id":"fixture","stage":"asr"}"#;
@@ -248,7 +276,7 @@ fn same_digest_repair_preserves_live_task_checkpoint() {
         store.task(task).unwrap().checkpoint.as_deref(),
         Some("saved")
     );
-    store.complete(&ticket, "finished", "validated").unwrap();
+    store.complete(&ticket, "finished", b"validated").unwrap();
 }
 
 #[test]
@@ -385,7 +413,7 @@ fn budget_respects_hit_order_and_unfinished_references_across_restart() {
     );
     store.resume(task).unwrap();
     let ticket = store.dispatch(task).unwrap();
-    store.complete(&ticket, "step", "result").unwrap();
+    store.complete(&ticket, "step", b"result").unwrap();
     assert_eq!(store.trim_cache(0).unwrap(), 0);
     assert!(objects(dir.path()).is_empty());
 }

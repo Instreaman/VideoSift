@@ -32,6 +32,8 @@ enum Command {
     },
     /// Show the durable state, checkpoint and published output reference.
     Status { task_id: TaskId },
+    /// Read the verified UTF-8 summary published by a completed Mock task.
+    Result { task_id: TaskId },
     /// Cancel a task in an idle store. For live work use the foreground input.
     Cancel { task_id: TaskId },
     /// Explicitly requeue and execute an interrupted task.
@@ -79,6 +81,15 @@ impl From<StorageError> for Failure {
                 "Expected a VideoSift Mock CLI database; use a new private directory"
             }
             StorageError::CacheIntegrity => "Cache artifact failed integrity verification",
+            StorageError::LegacyResultUnavailable => {
+                return Self {
+                    code: "storage",
+                    message: "This older task has no verifiable result snapshot",
+                    recoverable: false,
+                    exit: 1,
+                };
+            }
+            StorageError::ResultIntegrity => "Published task result failed integrity verification",
             _ => "Could not access the task store or cache; check the private directory and disk",
         };
         Self {
@@ -179,6 +190,7 @@ fn execute(cli: Cli, id: &mut Option<i64>) -> Result<u8, Failure> {
     *id = match &cli.command {
         Command::Run { .. } => None,
         Command::Status { task_id }
+        | Command::Result { task_id }
         | Command::Cancel { task_id }
         | Command::Resume { task_id, .. } => Some(task_id.get()),
     };
@@ -202,6 +214,15 @@ fn execute(cli: Cli, id: &mut Option<i64>) -> Result<u8, Failure> {
         }
         Command::Status { task_id } => {
             status(&store, task_id.get())?;
+            return Ok(0);
+        }
+        Command::Result { task_id } => {
+            let bytes = store
+                .task_result(task_id.get())?
+                .ok_or(Failure::validation("Task has no completed result"))?;
+            let summary = String::from_utf8(bytes)
+                .map_err(|_| Failure::validation("Expected a UTF-8 Mock summary"))?;
+            emit(json!({"event": "result", "task_id": task_id.to_string(), "summary": summary}))?;
             return Ok(0);
         }
         Command::Cancel { task_id } => {
