@@ -1,3 +1,4 @@
+mod reader;
 use super::{Failure, TaskId, emit};
 use clap::{Subcommand, ValueEnum};
 use serde_json::{Value, json};
@@ -19,6 +20,8 @@ pub(super) enum Backend {
 
 #[derive(Subcommand)]
 pub(super) enum Command {
+    /// Generate a verified local illustrated reader from the original movie and WebVTT.
+    Illustrate(Box<reader::Options>),
     /// Read one UTF-8 Transcript from stdin and generate evidence-bound notes.
     Run {
         #[arg(long, value_enum, default_value = "mock")]
@@ -113,6 +116,7 @@ fn start(dir: &Path, id: &mut Option<i64>, provider: &impl LlmProvider) -> Resul
 
 pub(super) fn run(dir: &Path, command: Command, id: &mut Option<i64>) -> Result<u8, Failure> {
     let task = match &command {
+        Command::Illustrate(options) => return options.export(dir, id),
         Command::Run {
             provider,
             allow_real,
@@ -162,7 +166,7 @@ pub(super) fn run(dir: &Path, command: Command, id: &mut Option<i64>) -> Result<
             store.resume_knowledge(task, ProviderId::Mock)?;
             return attempt(&mut store, task, &MockProvider);
         }
-        Command::Run { .. } => unreachable!(),
+        Command::Run { .. } | Command::Illustrate(_) => unreachable!(),
     }
     Ok(0)
 }

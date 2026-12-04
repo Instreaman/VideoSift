@@ -1,6 +1,7 @@
 //! Evidence-bound knowledge generation. Providers receive only the budgeted request.
 mod context;
 mod provider;
+pub mod reader;
 
 pub use context::{Context, MAX_INPUT_BYTES};
 pub use provider::{CodexProvider, LlmProvider, ProviderFailure, ProviderId};

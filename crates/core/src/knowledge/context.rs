@@ -31,6 +31,18 @@ impl Context {
             "task_id":i64::MAX.to_string(),"source_task_id":value["task_id"],"video_id":value["video_id"],
             "language":value["language"],"total_segments":segments.len(),"evidence":[]});
         let mut size = serde_json::to_vec(&context).expect("valid context").len();
+        // A complete transcript that fits needs neither sampling nor clipped quotations.
+        if segments.len() <= MAX_SPANS {
+            let mut full = segments.clone();
+            for span in &mut full {
+                span["text_truncated"] = json!(false);
+            }
+            context["evidence"] = Value::Array(full);
+            if serde_json::to_vec(&context).expect("valid context").len() <= MAX_CONTEXT_BYTES {
+                return Ok(Self(context));
+            }
+            context["evidence"] = json!([]);
+        }
         let samples = segments.len().min(MAX_SPANS);
         // Sample the entire timeline, including the last segment when possible.
         for i in 0..samples {

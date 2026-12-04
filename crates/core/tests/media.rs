@@ -192,6 +192,54 @@ async fn retains_local_formula_change_and_skips_unchanged_frames() {
     );
     assert!(frames.iter().all(|f| f.rgb.len() == bytes));
     assert_ne!(frames[0].evidence_id, frames[1].evidence_id);
+
+    let packets = [[1000, 1500], [2500, 3000]];
+    let hashes = tools
+        .terminal_jpegs(&input, &info, 0, &packets, directory.path())
+        .await
+        .unwrap();
+    let jpeg = std::fs::read(directory.path().join("1000.jpg")).unwrap();
+    assert_eq!(&jpeg[..2], &[0xff, 0xd8]);
+    assert_ne!(hashes[0], hashes[1]);
+    assert_eq!(
+        tools
+            .terminal_jpegs(&input, &info, 0, &packets, directory.path())
+            .await
+            .unwrap(),
+        hashes
+    );
+    assert!(
+        tools
+            .terminal_jpegs(&input, &info, 0, &[[1001, 1500]], directory.path())
+            .await
+            .is_err()
+    );
+    std::fs::write(directory.path().join("1000.jpg"), b"substituted").unwrap();
+    assert!(
+        tools
+            .terminal_jpegs(&input, &info, 0, &packets[..1], directory.path())
+            .await
+            .is_err()
+    );
+    generate(
+        &[
+            "-i",
+            "formula.mkv",
+            "-c",
+            "copy",
+            "-metadata",
+            "title=Second source",
+        ],
+        directory.path(),
+        "remux.mkv",
+    );
+    let remux = stage(&directory, "remux.mkv").await;
+    assert!(
+        tools
+            .terminal_jpegs(&remux, &info, 0, &packets, directory.path())
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

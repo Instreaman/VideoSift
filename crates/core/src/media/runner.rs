@@ -8,7 +8,7 @@ use crate::process::{Limits, ProcessError, ProcessSupervisor, Stream, Terminatio
 
 use super::MediaError;
 
-pub(super) struct ToolOutput {
+pub(crate) struct ToolOutput {
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
 }
@@ -35,8 +35,40 @@ async fn capture_for(
     program: &Path,
     args: Vec<OsString>,
     limit: usize,
+    cancel: Option<watch::Receiver<bool>>,
+    run_timeout: Duration,
+) -> Result<ToolOutput, MediaError> {
+    capture_input(program, args, limit, cancel, run_timeout, &[]).await
+}
+
+pub(crate) async fn capture_input(
+    program: &Path,
+    args: Vec<OsString>,
+    limit: usize,
+    cancel: Option<watch::Receiver<bool>>,
+    run_timeout: Duration,
+    request: &[u8],
+) -> Result<ToolOutput, MediaError> {
+    capture_bounded(
+        program,
+        args,
+        limit,
+        256 * 1024,
+        cancel,
+        run_timeout,
+        request,
+    )
+    .await
+}
+
+pub(super) async fn capture_bounded(
+    program: &Path,
+    args: Vec<OsString>,
+    limit: usize,
+    stderr_limit: usize,
     mut cancel: Option<watch::Receiver<bool>>,
     run_timeout: Duration,
+    request: &[u8],
 ) -> Result<ToolOutput, MediaError> {
     use crate::process::ProcessSpec;
 
@@ -64,11 +96,14 @@ async fn capture_for(
         stderr: Vec::new(),
     };
     let exchange = async {
+        if !request.is_empty() {
+            supervisor.try_send_input(execution, request)?;
+        }
         supervisor.close_input(execution)?;
         while let Some(chunk) = supervisor.recv_output(execution).await? {
             let (destination, bound) = match chunk.stream {
                 Stream::Stdout => (&mut output.stdout, limit),
-                Stream::Stderr => (&mut output.stderr, 256 * 1024),
+                Stream::Stderr => (&mut output.stderr, stderr_limit),
             };
             if chunk.bytes.len() > bound - destination.len() {
                 return Err(MediaError::OutputLimit);

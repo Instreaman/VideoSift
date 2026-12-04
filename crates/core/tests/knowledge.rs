@@ -54,6 +54,24 @@ fn actual_json_byte_budget_counts_escaping_and_preserves_utf8_and_coverage() {
 }
 
 #[test]
+fn full_evidence_preserves_long_quotes_only_when_the_serialized_request_fits() {
+    let long = "量纲与单位".repeat(128);
+    let source = transcript(&["开头", &long]);
+    let ctx = context(&source).unwrap();
+    let spans = &ctx.as_json()["evidence"];
+    assert_eq!(spans[1]["text"], long);
+    assert_eq!(spans[1]["text_truncated"], false);
+    assert_eq!(spans[0]["text"], "开头");
+
+    let escaped = "x\n".repeat(12_000);
+    let oversized = context(&transcript(&[&escaped, "结束"])).unwrap();
+    let evidence = &oversized.as_json()["evidence"];
+    assert_eq!(evidence[0]["text_truncated"], true);
+    assert_eq!(evidence[1]["text"], "结束");
+    assert!(serde_json::to_vec(oversized.as_json()).unwrap().len() <= 32768);
+}
+
+#[test]
 fn invalid_segments_duplicate_ids_empty_and_oversized_inputs_are_rejected() {
     assert!(context(&transcript(&[])).is_err());
     assert!(Context::from_transcript(&vec![b' '; MAX_INPUT_BYTES + 1]).is_err());
