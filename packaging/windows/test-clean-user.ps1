@@ -20,29 +20,33 @@ try {
     icacls.exe $logs /grant ("*" + $sid + ':(OI)(CI)(M)') | Out-Null
     if ($LASTEXITCODE) { throw 'Could not grant log access' }
     if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne 'True') { throw 'Test needs enabled firewall profiles' }
-    $rule = New-NetFirewallRule -Name $name -DisplayName $name -Direction Outbound -Action Block -Profile Any -LocalUser "D:(A;;CC;;;$sid)"
+    $address = [Net.Dns]::GetHostAddresses('api.github.com') | Where-Object AddressFamily -eq 'InterNetwork' | Select-Object -First 1
+    $reference = [Net.Sockets.TcpClient]::new()
+    try {
+        if (-not $address -or -not $reference.ConnectAsync($address,443).Wait(5000)) {
+            throw 'Runner could not reach the control endpoint'
+        }
+    } finally { $reference.Dispose() }
+    New-NetFirewallRule -Name $name -DisplayName $name -Direction Outbound -Action Block -Profile Any -LocalUser "D:(A;;CC;;;$sid)" | Out-Null
     $filter = Get-NetFirewallRule -PolicyStore ActiveStore -Name $name | Get-NetFirewallSecurityFilter
     if ($filter.LocalUser -notlike "*$sid*") { throw 'Outbound block is not bound to test user' }
     $log = Join-Path $logs 'lifecycle.txt'
-    $argsText = '-NoProfile -NonInteractive -File "{0}" -Kit "{1}" -Log "{2}"' -f (Join-Path $kit 'test-installed.ps1'),$kit,$log
-    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument $argsText -WorkingDirectory $kit
-    Register-ScheduledTask -TaskName $name -Action $action -User "$env:COMPUTERNAME\$name" -Password $password -RunLevel Limited | Out-Null
-    Start-ScheduledTask -TaskName $name
-    $deadline = [DateTime]::UtcNow.AddMinutes(6)
-    do {
-        Start-Sleep -Seconds 2
-        $info = Get-ScheduledTaskInfo -TaskName $name
-        $state = (Get-ScheduledTask -TaskName $name).State
-    } until (($state -ne 'Running' -and $info.LastRunTime.Year -gt 2000) -or [DateTime]::UtcNow -ge $deadline)
-    if (Test-Path $log) { Get-Content $log | Select-String 'PASS:|failed|remain|denied|expected|error|Exception|Could not|startup|upgrade|profile|Invalid' }
-    if ($state -eq 'Running' -or $info.LastTaskResult -ne 0 -or -not (Select-String -Path $log -SimpleMatch 'PASS:')) {
+    $argsText = '-NoProfile -NonInteractive -File "{0}" -Kit "{1}" -Log "{2}" -ControlAddress {3}' -f (Join-Path $kit 'test-installed.ps1'),$kit,$log,$address.IPAddressToString
+    $credential = [pscredential]::new("$env:COMPUTERNAME\$name",(ConvertTo-SecureString $password -AsPlainText -Force))
+    Start-Service seclogon
+    $process = Start-Process "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $argsText -WorkingDirectory $kit -Credential $credential -LoadUserProfile -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $logs 'stderr.txt')
+    $finished = $process.WaitForExit(360000)
+    if (Test-Path $log) { Get-Content $log | Select-String 'PASS:|Checking installer|Confirmed outbound|failed|remain|denied|expected|error|Exception|Could not|startup|upgrade|profile|Invalid' }
+    if (-not $finished -or $process.ExitCode -ne 0 -or -not (Test-Path $log) -or -not (Select-String -Path $log -SimpleMatch 'PASS:')) {
         if (Test-Path $log) { Get-Content $log -Tail 18 }
-        throw "Standard-user lifecycle failed ($($info.LastTaskResult))"
+        if (Test-Path (Join-Path $logs 'setup.log')) { Get-Content (Join-Path $logs 'setup.log') -Tail 12 }
+        Get-Content (Join-Path $logs 'stderr.txt') -Tail 12
+        throw "Standard-user lifecycle failed (finished=$finished, exit=$($process.ExitCode))"
     }
 } finally {
-    if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
-        Stop-ScheduledTask -TaskName $name
-        Unregister-ScheduledTask -TaskName $name -Confirm:$false
+    if ($process) {
+        if (-not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
+        $process.Dispose()
     }
     if (Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue) { Remove-NetFirewallRule -Name $name }
     if ($user) { Remove-LocalUser -SID $user.SID }

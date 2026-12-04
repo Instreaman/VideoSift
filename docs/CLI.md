@@ -8,6 +8,8 @@
 
 ## 首次运行
 
+按用户安装的 Windows x64 版本也可用 `--config <配置文件>` 选择数据目录。安装器调用 `prepare-config <配置目录>` 生成或迁移配置；已有 `--data-dir` 命令保持兼容。[版本规则与离线恢复](WINDOWS_PACKAGE.md)
+
 输入已有 Transcript 并导出学习笔记见[知识子命令](KNOWLEDGE.md)。下文示例为独立的 Phase 01 合成流水线。
 
 在 Windows PowerShell 中，从仓库根目录执行：

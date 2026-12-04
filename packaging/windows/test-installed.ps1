@@ -1,15 +1,18 @@
 # Invoked in a fresh, non-administrator Windows profile with outbound traffic blocked.
-param([Parameter(Mandatory)][string]$Kit,[Parameter(Mandatory)][string]$Log)
+param([Parameter(Mandatory)][string]$Kit,[Parameter(Mandatory)][string]$Log,[Parameter(Mandatory)][ipaddress]$ControlAddress)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Start-Transcript -LiteralPath $Log
 function Assert($condition, [string]$message) {
     if (-not $condition) { throw $message }
 }
 function Install([string]$version, [bool]$expectSuccess = $true) {
+    Write-Output "Checking installer $version (expected success: $expectSuccess)"
     $path = Join-Path $Kit "VideoSift-$version-win-x64.exe"
     $hash = (Get-Content -LiteralPath ($path + '.sha256') -Raw).Split(' ')[0]
     Assert ((Get-FileHash -LiteralPath $path).Hash -eq $hash) 'Installer hash mismatch'
-    $p = Start-Process -FilePath $path -ArgumentList '/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+    $setupLog = Join-Path (Split-Path $Log) 'setup.log'
+    $p = Start-Process -FilePath $path -ArgumentList ('/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="{0}"' -f $setupLog) -Wait -PassThru
     Assert (($p.ExitCode -eq 0) -eq $expectSuccess) "Unexpected installer result $($p.ExitCode)"
 }
 function RunCli($cli, [string[]]$Arguments) {
@@ -20,11 +23,20 @@ function RunCli($cli, [string[]]$Arguments) {
 try {
     $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     Assert (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) 'Test needs a standard user'
+    $probe = [Net.Sockets.TcpClient]::new()
+    try {
+        try { [void]$probe.ConnectAsync($ControlAddress,443).Wait(4000) } catch [System.AggregateException] { }
+        Assert (-not $probe.Connected) 'Standard user unexpectedly reached the runner control endpoint'
+    } finally { $probe.Dispose() }
+    Write-Output 'Confirmed outbound connection blocked for the standard user'
     $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+    Assert (-not (Get-Command python,ffmpeg,dotnet -ErrorAction SilentlyContinue)) 'Development tools unexpectedly available'
     $env:DOTNET_ROOT = Join-Path $env:TEMP 'unavailable-dotnet'
     $root = Join-Path $env:LOCALAPPDATA 'Programs\VideoSift'
     $prefs = Join-Path $env:LOCALAPPDATA 'VideoSift'
     $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VideoSift.Desktop_is1'
+    $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'VideoSift\VideoSift.lnk'
+    $userPath = [Environment]::GetEnvironmentVariable('PATH','User')
     Assert (-not ((Test-Path $root) -or (Test-Path $prefs) -or (Test-Path $key))) 'Profile has existing installation'
     $v1 = Join-Path $prefs 'settings.v1.json'
     $v2 = Join-Path $prefs 'settings.v2.json'
@@ -49,10 +61,12 @@ try {
     Assert ($job.state -eq 'succeeded') 'Legacy offline task failed'
     $id = [string]$job.task_id
     $before = (RunCli $oldCli @('--config',$v1,'result',$id)).summary
+    Assert ($before.StartsWith('Mock summary:')) 'Expected the stored Mock summary'
     [IO.File]::WriteAllText($v2,'{"schema_version":99,"storage":{"directory":"custom store"}}')
     $future = (Get-FileHash $v2).Hash
     Install $current $false
     Assert (((Get-FileHash $v2).Hash -eq $future) -and (Get-ItemProperty $key).DisplayVersion -eq '0.0.1') 'Failed upgrade changed existing state'
+    Assert ((RunCli $oldCli @('--config',$v1,'result',$id)).summary -ceq $before) 'Failed upgrade damaged the legacy result'
     [IO.File]::Delete($v2)
     Install $current
     Assert ((Get-ItemProperty $key).DisplayVersion -eq $current) 'Upgrade registration failed'
@@ -64,6 +78,10 @@ try {
     Install $current
     Assert ((Get-FileHash $v2).Hash -eq $saved) 'Repeat install rewrote settings'
     $folder = Split-Path $cli
+    $shell = New-Object -ComObject WScript.Shell
+    Assert ((Test-Path $shortcut) -and $shell.CreateShortcut($shortcut).TargetPath -eq (Join-Path $folder 'desktop\VideoSift.Desktop.exe')) 'Wrong current-user shortcut'
+    Assert ([Environment]::GetEnvironmentVariable('PATH','User') -ceq $userPath) 'Installer modified PATH'
+    Assert (-not (Test-Path ($key.Replace('HKCU:', 'HKLM:')))) 'Machine-wide uninstall registration found'
     Assert (Test-Path (Join-Path $folder 'notices\inventory.json')) 'Missing third-party inventory'
     Assert (Test-Path (Join-Path $folder 'worker\main.py')) 'Missing Worker entry point'
     $gui = Start-Process (Join-Path $folder 'desktop\VideoSift.Desktop.exe') -PassThru
@@ -84,6 +102,7 @@ try {
     $remove = (Get-ItemProperty $key).UninstallString.Trim('"')
     $p = Start-Process $remove -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
     Assert ($p.ExitCode -eq 0 -and -not (Test-Path $key)) 'Uninstall registration remains'
+    Assert (-not (Test-Path $shortcut)) 'Uninstall left a shortcut'
     Assert (-not ((Test-Path $cli) -or (Test-Path $oldCli))) 'Program files remain'
     Assert ((Get-FileHash $v2).Hash -eq $saved -and (Test-Path (Join-Path $prefs 'custom store\tasks.sqlite3'))) 'User data removed'
     Install '0.0.1'

@@ -8,7 +8,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$root = (Resolve-Path '.').Path
 $spec = (Resolve-Path 'packaging/windows/setup.iss').Path
 if ((Test-Path -LiteralPath $Output) -and (Get-ChildItem -LiteralPath $Output -Force)) {
     throw 'Choose an empty build output directory'
@@ -18,10 +17,14 @@ $stage = [IO.Directory]::CreateDirectory((Join-Path $outDir 'payload')).FullName
 $desktop = Join-Path $stage 'desktop'
 $project = 'desktop/VideoSift.Desktop/VideoSift.Desktop.csproj'
 $lock = (Resolve-Path 'packaging/windows/packages.win-x64.lock.json').Path
-cargo build --release --locked -p videosift-cli
-Copy-Item -LiteralPath 'target/release/videosift.exe' -Destination $stage
+$messages = cargo build --release --locked -p videosift-cli --message-format=json-render-diagnostics
+$binaries = @($messages | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {
+    $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'videosift' -and $_.executable
+})
+if ($binaries.Count -ne 1) { throw 'Expected one newly built Rust CLI' }
+Copy-Item -LiteralPath $binaries[0].executable -Destination $stage
 dotnet restore $project -r win-x64 -p:SelfContained=true --locked-mode --lock-file-path $lock
-dotnet publish $project --no-restore -c Release -r win-x64 --self-contained -p:DebugType=None -o $desktop
+dotnet publish $project --no-restore -c Release -r win-x64 --self-contained -p:DebugType=None "-p:Version=$Version" -o $desktop
 Copy-Item -LiteralPath 'LICENSE' -Destination $stage
 foreach ($file in (git ls-files -- 'worker/*.py' worker/pyproject.toml worker/uv.lock)) {
     if ($file -like 'worker/tests/*') { continue }

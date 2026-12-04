@@ -32,7 +32,9 @@ Phase 06 已验收并合并，提供五个原生页面、可切换的均衡工�
 
 Phase 07 已验收并合并，交付真实核心的桌面任务控制、本地三模式流水线、显式恢复与知识结果导出。[运行方式及验证边界](SYSTEM_INTEGRATION.md)
 
-Phase 08 已完成固定样本对照，待验收。Standard 和 Deep 复用有界 OCR 会话；Windows CPU、GPU 和 NPU 已实测同一识别子图。[性能、质量与限制](PERFORMANCE.md)
+Phase 08 已验收并合并。Standard 和 Deep 复用有界 OCR 会话；Windows CPU、GPU 和 NPU 已实测同一识别子图。桌面与核心空闲工作集 267.21 MB 超过 150 MB 初步目标，已作为已知偏差接受。[性能、质量与限制](PERFORMANCE.md)
+
+Phase 09 Windows x64 发布候选进入验收：按用户安装、配置迁移、离线回退、依赖声明与签名方案。[安装与复验](WINDOWS_PACKAGE.md)
 
 | Phase | 交付边界 | 进入/验收标准 |
 | --- | --- | --- |
