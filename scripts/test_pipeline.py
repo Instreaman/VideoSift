@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -98,6 +99,12 @@ def verify(options, base):
         }
         service = subprocess.Popen([*cli, "pipeline", "serve", *runtime], env=env)
         try:
+            # Start the UI test only after the real worker has reached its controlled checkpoint.
+            until = time.monotonic() + 20
+            while not (base / "entered").exists():
+                if service.poll() is not None or time.monotonic() >= until:
+                    raise RuntimeError(f"Core did not reach OCR (service exit {service.poll()})")
+                time.sleep(0.05)
             output = checked(
                 [
                     options.dotnet,
@@ -115,6 +122,17 @@ def verify(options, base):
                 cwd=ROOT,
             )
             print(output.decode("utf-8", "replace"))
+        except Exception:
+            with sqlite3.connect(store / "tasks.sqlite3") as db:
+                print(
+                    "Durable job state at failure:",
+                    db.execute(
+                        "SELECT t.id,t.state,t.checkpoint,p.attempts,p.error FROM processing_task t "
+                        "JOIN pipeline_task p ON p.task_id=t.id ORDER BY t.id"
+                    ).fetchall(),
+                    flush=True,
+                )
+            raise
         finally:
             service.terminate()
             service.wait(timeout=10)

@@ -52,6 +52,7 @@ public sealed class IntegratedCoreTests
             while (true)
             {
                 await Click("RefreshTask");
+                Assert.Null(model.Diagnostic);
                 if (model.SelectedTask is { } task && task.Id == model.TaskId && task.State == state && (stage == null || task.Stage == stage))
                     return;
                 token.ThrowIfCancellationRequested();
