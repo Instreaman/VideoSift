@@ -1,7 +1,7 @@
 mod reader;
 use super::{Failure, TaskId, emit};
 use clap::{Subcommand, ValueEnum};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::io::{self, Read};
 use std::path::Path;
 use videosift_core::knowledge::LlmProvider;
@@ -149,12 +149,9 @@ pub(super) fn run(dir: &Path, command: Command, id: &mut Option<i64>) -> Result<
         Command::Status { .. } => show(&store, task)?,
         Command::Evidence { .. } => emit(store.knowledge_context(task)?)?,
         Command::Result { .. } => {
-            store.knowledge_error(task)?;
-            let bytes = store
-                .task_result(task)?
+            let doc = store
+                .knowledge_result(task)?
                 .ok_or(Failure::validation("Task has no completed result"))?;
-            let doc: Value = serde_json::from_slice(&bytes)
-                .map_err(|_| Failure::validation("Invalid stored knowledge document"))?;
             emit(doc)?;
         }
         Command::Cancel { .. } => {

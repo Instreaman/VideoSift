@@ -44,6 +44,12 @@ foreach ($file in (git ls-files -- 'worker/*.py' worker/pyproject.toml worker/uv
     Copy-Item -LiteralPath $file -Destination $target
 }
 python packaging/windows/notices.py $stage
+if ($WithUpgradeFixture) {
+    # Both acceptance installers consume this exact staged payload.
+    $files = @(Get-ChildItem -LiteralPath $stage -File -Recurse -Force |
+        ForEach-Object { [IO.Path]::GetRelativePath($stage, $_.FullName) } | Sort-Object)
+    ConvertTo-Json -InputObject $files | Set-Content -LiteralPath (Join-Path $outDir 'payload-files.json') -Encoding utf8
+}
 $versions = @($Version)
 if ($WithUpgradeFixture) {
     if ([version]$Version -le [version]'0.0.1') { throw 'Fixture must precede the candidate' }

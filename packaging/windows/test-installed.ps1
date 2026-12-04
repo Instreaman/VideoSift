@@ -21,6 +21,29 @@ function RunCli($cli, [string[]]$Arguments) {
     if ($LASTEXITCODE) { throw "Installed CLI failed ($LASTEXITCODE)" }
     $lines | ForEach-Object { $_ | ConvertFrom-Json }
 }
+function Get-InstalledManifest([string]$version) {
+    $folder = Join-Path $root "versions\$version"
+    $paths = @(
+        foreach ($relative in $payload) { Join-Path $folder $relative }
+        $shortcut
+        Join-Path $programs 'VideoSift\Uninstall VideoSift.lnk'
+        (Get-ItemProperty -LiteralPath $key).UninstallString.Trim('"')
+        # Inno also owns its generated uninstall data and message files.
+        (Get-ChildItem -LiteralPath $root -File -Force).FullName
+    )
+    foreach ($path in $paths) {
+        Assert (Test-Path -LiteralPath $path -PathType Leaf) "Missing installed file: $path"
+    }
+    return $paths
+}
+function Assert-Uninstalled([string[]]$paths) {
+    $unique = @($paths | Sort-Object -Unique)
+    foreach ($path in $unique) {
+        Assert (-not (Test-Path -LiteralPath $path)) "Installed file remains: $path"
+    }
+    Assert (-not (Test-Path -LiteralPath $key)) 'Uninstall registration remains'
+    Write-Output "Verified removal of $($unique.Count) manifest entries"
+}
 try {
     $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     Assert (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) 'Test needs a standard user'
@@ -75,16 +98,23 @@ try {
     $current = '0.1.0'
     $cli = Join-Path $root "versions\$current\videosift.exe"
     $oldCli = Join-Path $root 'versions\0.0.1\videosift.exe'
+    $payload = @(Get-Content -LiteralPath (Join-Path $Kit 'payload-files.json') -Raw | ConvertFrom-Json)
+    foreach ($required in @('videosift.exe','desktop\coreclr.dll','worker\main.py','notices\inventory.json')) {
+        Assert ($payload -contains $required) "Missing acceptance payload entry: $required"
+    }
     Install $current
+    $freshManifest = Get-InstalledManifest $current
     $fresh = Get-Content $v2 -Raw | ConvertFrom-Json
     Assert ($fresh.schema_version -eq 2 -and $fresh.storage.directory -eq 'tasks') 'Fresh settings incorrect'
     Assert ((@(RunCli $cli @('--config',$v2,'run'))[-1]).state -eq 'succeeded') 'Fresh offline run failed'
     $firstRemove = (Get-ItemProperty $key).UninstallString.Trim('"')
     $p = Start-Process $firstRemove -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
     Assert ($p.ExitCode -eq 0 -and (Test-Path $v2)) 'Fresh uninstall failed'
+    Assert-Uninstalled $freshManifest
     # Reset only this fixture's newly generated settings to model a first-generation install.
     [IO.File]::Delete($v2)
     Install '0.0.1'
+    $legacyManifest = Get-InstalledManifest '0.0.1'
     Assert ((Get-ItemProperty $key).DisplayVersion -eq '0.0.1') 'Missing old installation'
     [void][IO.Directory]::CreateDirectory((Join-Path $prefs 'custom store'))
     [IO.File]::WriteAllText($v1, '{"schema_version":1,"data_dir":"custom store"}')
@@ -132,10 +162,11 @@ try {
         $gui.Dispose()
     }
     $remove = (Get-ItemProperty $key).UninstallString.Trim('"')
+    $upgradeManifest = $legacyManifest + @(Get-InstalledManifest $current)
     $p = Start-Process $remove -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
     Assert ($p.ExitCode -eq 0 -and -not (Test-Path $key)) 'Uninstall registration remains'
-    Assert (-not (Test-Path $shortcut)) 'Uninstall left a shortcut'
-    Assert (-not ((Test-Path $cli) -or (Test-Path $oldCli))) 'Program files remain'
+    Assert-Uninstalled $upgradeManifest
+    Assert ((Get-FileHash $v1).Hash -eq $original) 'Legacy settings removed or changed'
     Assert ((Get-FileHash $v2).Hash -eq $saved -and (Test-Path (Join-Path $prefs 'custom store\tasks.sqlite3'))) 'User data removed'
     Install '0.0.1'
     Assert ((RunCli $oldCli @('--config',$v1,'result',$id)).summary -ceq $before) 'Offline reinstall failed to recover the stored result'
