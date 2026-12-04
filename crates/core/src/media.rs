@@ -21,7 +21,7 @@ use crate::process::ProcessError;
 
 pub use frames::{FRAME_HEIGHT, FRAME_WIDTH, Frame};
 
-const MAX_SOURCE: u64 = 512 * 1024 * 1024;
+pub(crate) const MAX_SOURCE: u64 = 512 * 1024 * 1024;
 const MAX_CLIP_MS: u64 = 60_000;
 const MAX_TIMESTAMP_MS: u64 = 86_400_000;
 const PCM_SAMPLES_PER_MS: u64 = 16;

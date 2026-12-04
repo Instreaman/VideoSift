@@ -1,7 +1,7 @@
 //! Durable local source pipelines. SQLite owns task state and immutable results.
 use crate::knowledge::{Context, LlmProvider, MAX_INPUT_BYTES, checked_document, reader::captions};
-use crate::local_file::{LocalFileError, validate_local_file};
-use crate::media::{MediaTools, MediaWindow, StagedMedia};
+use crate::local_file::{LocalFileError, identify, open_authorized};
+use crate::media::{MAX_SOURCE, MediaTools, MediaWindow, StagedMedia};
 use crate::mock::MockProvider;
 use crate::storage::{ExecutionTicket, StorageError, TaskStore};
 use crate::task::TaskState;
@@ -60,10 +60,12 @@ impl Source {
         if !matches!(language, "en" | "zh" | "ja" | "ko" | "yue" | "auto") {
             return Err(LocalFileError::InvalidPath);
         }
-        let digest = validate_local_file(root, video)?.source_id().to_owned();
+        let digest = identify(open_authorized(root, video)?, MAX_SOURCE)?
+            .source_id()
+            .to_owned();
         let captions = captions
             .map(|path| {
-                validate_local_file(root, path)
+                identify(open_authorized(root, path)?, MAX_INPUT_BYTES as u64)
                     .map(|file| (path.to_owned(), file.source_id().to_owned()))
             })
             .transpose()?;

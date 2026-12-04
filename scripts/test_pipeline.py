@@ -86,10 +86,15 @@ def verify(options, base):
     if options.dotnet:
         assert enqueue("standard") == "1"
         assert enqueue("deep", paused=True) == "2"
+        export_task = enqueue("fast")
+        checked([*cli, "pipeline", "run", export_task, *runtime])
+        exported = base / "verified-note.json"
+        exported.write_bytes(checked([*cli, "knowledge", "result", export_task]))
         (base / "hold").touch()
         env = os.environ | {
             "XDG_RUNTIME_DIR": str(base),
             "VIDEOSIFT_TEST_PIPELINE": str(base / "release"),
+            "VIDEOSIFT_TEST_NOTE": str(exported),
         }
         service = subprocess.Popen([*cli, "pipeline", "serve", *runtime], env=env)
         try:
@@ -218,6 +223,25 @@ def verify(options, base):
     )
     assert failed.returncode == 1 and json.loads(failed.stdout)["error"]["code"] == "source"
     print("Changed source snapshot rejected")
+    with captions.open("wb") as oversized:
+        oversized.truncate(1024 * 1024 + 1)
+    rejected = subprocess.run(
+        [
+            *cli,
+            "pipeline",
+            "enqueue",
+            "--root",
+            base,
+            "--video",
+            video.name,
+            "--captions",
+            captions.name,
+        ],
+        capture_output=True,
+        timeout=10,
+    )
+    assert rejected.returncode != 0
+    print("Oversized sidecar rejected during intake")
 
 
 def main():
