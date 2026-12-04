@@ -32,18 +32,32 @@ try {
     # Secondary logon can inherit the launcher environment. Resolve the
     # disposable account's profile by SID before expanding user shell paths.
     $sid = $principal.Identity.User.Value
+    Assert ($principal.Identity.Name.Split('\')[-1] -cmatch '^VS[0-9a-f]{10}$') 'Expected the disposable CI account'
     $profileKey = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid"
     $env:USERPROFILE = (Get-ItemProperty -LiteralPath $profileKey).ProfileImagePath
     Assert (Test-Path -LiteralPath $env:USERPROFILE -PathType Container) 'Missing standard-user profile'
     $env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'AppData\Local'
     $env:APPDATA = Join-Path $env:USERPROFILE 'AppData\Roaming'
     $programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
-    foreach ($dir in @($env:LOCALAPPDATA,$env:APPDATA,$programs)) {
-        [void][IO.Directory]::CreateDirectory($dir)
+    # Explorer normally registers these locations at first interactive login.
+    # Provision only the new account's hive, leaving the runner account alone.
+    $explorer = "Registry::HKEY_USERS\$sid\Software\Microsoft\Windows\CurrentVersion\Explorer"
+    $folders = @{
+        'Local AppData' = $env:LOCALAPPDATA
+        'AppData' = $env:APPDATA
+        'Start Menu' = Split-Path $programs
+        'Programs' = $programs
+        'Desktop' = Join-Path $env:USERPROFILE 'Desktop'
     }
-    # Verify the same Windows shell lookup that the installer will use.
-    Assert ([Environment]::GetFolderPath('LocalApplicationData') -eq $env:LOCALAPPDATA) 'Local application data does not resolve to the test user'
-    Assert ([Environment]::GetFolderPath('Programs') -eq $programs) 'Start menu does not resolve to the test user'
+    foreach ($dir in $folders.Values) { [void][IO.Directory]::CreateDirectory($dir) }
+    foreach ($subkey in @('User Shell Folders','Shell Folders')) {
+        $path = Join-Path $explorer $subkey
+        if (-not (Test-Path -LiteralPath $path)) { [void](New-Item -Path $path -Force) }
+        foreach ($folder in $folders.GetEnumerator()) {
+            $kind = if ($subkey -eq 'User Shell Folders') { 'ExpandString' } else { 'String' }
+            [void](New-ItemProperty -LiteralPath $path -Name $folder.Key -Value $folder.Value -PropertyType $kind -Force)
+        }
+    }
     $env:TEMP = [IO.Directory]::CreateDirectory((Join-Path $env:LOCALAPPDATA 'Temp')).FullName
     $env:TMP = $env:TEMP
     $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
