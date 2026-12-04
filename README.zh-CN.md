@@ -38,12 +38,14 @@ Phase 04 提供受监管的本地媒体探测、带时间对齐的 PCM 提取，
 Phase 05 可从共享 Transcript 离线生成 Mock 学习笔记。Rust CLI 导出带时间戳引文的版本化 JSON 文档，
 重启后仍可核对证据。真实 Codex Provider 等待工具与凭据隔离验证。[知识笔记与 CLI](docs/KNOWLEDGE.md)
 
+Phase 06 提供 .NET 10/Avalonia 原生桌面端和五个页面。可以打开 Rust 知识结果，在均衡工作台与阅读布局间切换，核对带时码的引文并导出文本。任务操作需要兼容的本地核心服务。[桌面端运行说明](docs/DESKTOP.md)
+
 仓库已提供架构边界、安全规范、分阶段验收标准、JSON Schema 草案、JSON-RPC 示例及可执行校验、统一代码与视觉规范，以及不依赖账号凭据的 Phase 0 CI 配置。
 
 Rust core 已提供分阶段缓存和[中文子串检索对照实验](docs/CACHE_SEARCH.md)。
 
 后续计划包括字幕优先并可回退到本地语音识别的转写流程、关键帧与文字识别的整合、
-Fast/Standard/Deep 模式、经过隔离验证的真实 Codex CLI 总结、转写文本检索接入、原生桌面及基于实测的加速。
+Fast/Standard/Deep 模式、经过隔离验证的真实 Codex CLI 总结、转写文本检索接入、桌面核心服务及基于实测的加速。
 
 已提供 Rust core 库的任务状态转换、状态字段序列化、[有界 Mock 调度](docs/SCHEDULER.md)和[进程监管](docs/PROCESS_SUPERVISION.md)。规则和边界见
 [任务状态机](docs/TASK_STATE.md)和 [SQLite 任务存储](docs/STORAGE.md)，构建检查见 [开发说明](CONTRIBUTING.md)。

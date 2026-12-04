@@ -48,6 +48,8 @@ Phase 05 adds offline Mock study notes from a shared Transcript. The Rust CLI ex
 JSON document with timestamped quotations and can reopen its evidence after restart. The real
 Codex provider remains unavailable until tool and credential isolation is verified. [Knowledge CLI](docs/KNOWLEDGE.md)
 
+Phase 06 adds a native .NET 10/Avalonia desktop with five pages. Open a Rust knowledge result, switch between the workbench and reading layouts, inspect timestamped quotations and export text. Task controls require a compatible local core service. [Run the desktop](docs/DESKTOP.md)
+
 Present in this repository:
 
 - Architecture, ownership boundaries, security rules and phased acceptance criteria.
@@ -60,7 +62,7 @@ See [SQLite task storage](docs/STORAGE.md), [process supervision](docs/PROCESS_S
 
 Planned work includes a subtitle-first transcript pipeline with local speech recognition,
 integrating keyframes with OCR, Fast/Standard/Deep processing, isolated real Codex CLI
-summaries, integrated transcript search, a native desktop UI and measured acceleration.
+summaries, integrated transcript search, a desktop core service and measured acceleration.
 
 ## Validate Phase 0
 
