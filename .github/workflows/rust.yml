@@ -70,3 +70,25 @@ jobs:
       - name: Test native media processing
         run: |
           cargo test -p videosift-core --locked --test media -- --ignored --nocapture --test-threads=1
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.404'
+      - name: Verify desktop against the real core and exercise all processing modes
+        shell: pwsh
+        run: |
+          dotnet restore desktop/VideoSift.slnx --locked-mode
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build desktop/VideoSift.slnx -c Release --no-restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $cli = if ($IsWindows) { 'target/debug/videosift.exe' } else { 'target/debug/videosift' }
+          uv run --project worker --locked python scripts/test_pipeline.py --cli (Resolve-Path $cli) --ffmpeg $env:VIDEOSIFT_FFMPEG --ffprobe $env:VIDEOSIFT_FFPROBE --dotnet (Get-Command dotnet).Source
+  macos-smoke:
+    name: Rust core smoke (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: cargo build --locked -p videosift-cli
+      - run: python3 scripts/test_core_endpoint.py target/debug/videosift

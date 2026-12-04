@@ -45,9 +45,19 @@ public sealed partial class CoreClient
 
     internal static async Task<Stream> ConnectPipeAsync(string name, CancellationToken token)
     {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Anonymous);
-        try { await pipe.ConnectAsync(token).ConfigureAwait(false); return pipe; }
+            PipeOptions.Asynchronous, TokenImpersonationLevel.Anonymous);
+        try
+        {
+            await pipe.ConnectAsync(token).ConfigureAwait(false);
+            // The core owns the pipe as TokenUser. An elevated token's default owner can be a group.
+            using var identity = WindowsIdentity.GetCurrent();
+            var owner = pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier));
+            if (identity.User == null || !identity.User.Equals(owner))
+                throw new UnauthorizedAccessException("Private endpoint owner mismatch");
+            return pipe;
+        }
         catch { await pipe.DisposeAsync(); throw; }
     }
 

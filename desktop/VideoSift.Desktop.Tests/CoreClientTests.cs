@@ -1,5 +1,7 @@
 using System.IO.Pipes;
 using System.Net.Sockets;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -204,7 +206,14 @@ public sealed class CoreClientTests
             {
                 for (int n = 0; n < connections; n++)
                 {
-                    using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                    using var identity = WindowsIdentity.GetCurrent();
+                    var user = identity.User!;
+                    var security = new PipeSecurity();
+                    security.SetOwner(user);
+                    security.SetAccessRuleProtection(true, false);
+                    security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.FullControl, AccessControlType.Allow));
+                    using var pipe = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1,
+                        PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, security);
                     await pipe.WaitForConnectionAsync(token);
                     await serve(pipe);
                 }

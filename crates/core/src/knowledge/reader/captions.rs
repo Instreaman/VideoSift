@@ -32,7 +32,7 @@ fn timestamp(value: &str) -> Option<u64> {
 }
 
 /// Read a plain WebVTT subtitle explicitly paired by the caller with the movie.
-pub(super) fn load(
+pub(crate) fn load(
     root: &Path,
     file: &Path,
     video: blake3::Hash,
@@ -42,6 +42,14 @@ pub(super) fn load(
     open_authorized(root, file)?
         .take((MAX_INPUT_BYTES + 1) as u64)
         .read_to_end(&mut bytes)?;
+    parse(bytes, video, language)
+}
+
+pub(crate) fn parse(
+    bytes: Vec<u8>,
+    video: blake3::Hash,
+    language: &str,
+) -> Result<(Value, Vec<u8>), ReaderError> {
     if bytes.len() > MAX_INPUT_BYTES {
         return Err(ReaderError::Captions);
     }

@@ -36,6 +36,8 @@ pub enum LocalFileError {
     NotRegular,
     #[error("The selected file is empty")]
     Empty,
+    #[error("The selected file exceeds the input size limit")]
+    TooLarge,
     #[error("The selected file changed while being read")]
     Changed,
     #[error("File access failed ({0})")]
@@ -66,7 +68,7 @@ fn is_link(metadata: &Metadata) -> bool {
 
 /// Resolve only this path against a trusted absolute root. The current directory is never used.
 pub fn validate_local_file(root: &Path, input: &Path) -> Result<LocalSource, LocalFileError> {
-    identify(open_authorized(root, input)?)
+    identify(open_authorized(root, input)?, u64::MAX)
 }
 
 pub(crate) fn open_authorized(
@@ -205,9 +207,15 @@ impl PendingFile<'_> {
     }
 }
 
-fn identify(mut file: cap_std::fs::File) -> Result<LocalSource, LocalFileError> {
+pub(crate) fn identify(
+    mut file: cap_std::fs::File,
+    limit: u64,
+) -> Result<LocalSource, LocalFileError> {
     let before = file.metadata()?;
     let length = before.len();
+    if length > limit {
+        return Err(LocalFileError::TooLarge);
+    }
     if length == 0 {
         return Err(LocalFileError::Empty);
     }

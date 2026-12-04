@@ -34,10 +34,10 @@ jsonschema = { version = "0.37", default-features = false, features = ["arbitrar
 miniz_oxide = "0.8"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", features = ["Win32_System_Threading", "Win32_System_JobObjects", "Win32_Security", "Win32_Storage_FileSystem"] }
+windows = { version = "0.62.2", features = ["Win32_System_Threading", "Win32_System_JobObjects", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem"] }
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.31.4", default-features = false, features = ["signal", "process"] }
+nix = { version = "0.31.4", default-features = false, features = ["signal", "process", "user"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1.1.6", features = ["fs"] }
