@@ -1,0 +1,46 @@
+name: Windows packaging validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lifecycle:
+    name: Windows per-user install lifecycle
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.404'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Build locked offline candidates
+        run: |
+          $tool = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $folder = Join-Path $env:RUNNER_TEMP 'inno-compiler'
+          curl.exe --fail --location --retry 2 --max-time 180 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -o $tool
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash $tool).Hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Compiler hash mismatch' }
+          $p = Start-Process $tool -ArgumentList ('/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="{0}"' -f $folder) -PassThru -Wait
+          if ($p.ExitCode) { exit $p.ExitCode }
+          ./packaging/windows/build.ps1 -Compiler (Join-Path $folder 'ISCC.exe') -Output (Join-Path $env:RUNNER_TEMP 'p9-candidates') -Version 0.1.0 -WithUpgradeFixture
+      - name: Verify new standard-user profile with outbound connections blocked
+        run: ./packaging/windows/test-clean-user.ps1 -Output (Join-Path $env:RUNNER_TEMP 'p9-candidates')

@@ -1,0 +1,32 @@
+[
+  {
+    "project": "avalonia",
+    "url": "https://raw.githubusercontent.com/AvaloniaUI/Avalonia/f82550b9cd828c89a362de308cf57e433b6f147f/licence.md",
+    "sha256": "213814d306090074d234d760239ff0f67eb9b8d20eefb4d5631bb39dbe0b769b"
+  },
+  {
+    "project": "avalonia",
+    "url": "https://raw.githubusercontent.com/AvaloniaUI/Avalonia/f82550b9cd828c89a362de308cf57e433b6f147f/NOTICE.md",
+    "sha256": "dd6f80852d16320c865a2e403ffd1a8b07a0e34c5b37122c0bc2343639ff68e6"
+  },
+  {
+    "project": "markdig",
+    "url": "https://raw.githubusercontent.com/xoofx/markdig/8b4ffd59be3c5d7e80b5c097ec384e7c583ceb0f/license.txt",
+    "sha256": "7423242b4ae72bccdf19a06cd3c20790df8519a164a08f37b31cb4a40034d827"
+  },
+  {
+    "project": "humanizer",
+    "url": "https://raw.githubusercontent.com/Humanizr/Humanizer/6e54d3786f4c4fe2cf665fa41d74a6e79bf9a85f/license.txt",
+    "sha256": "e24ec7f2eea5c5f4b3e2c08308109ba99b49b4b56ea7ff0e0a178f2bdd4bbce8"
+  },
+  {
+    "project": "microcom",
+    "url": "https://raw.githubusercontent.com/kekekeks/MicroCom/cd2fa3c89525fbe7b46bd13f9ec8c77bd829e815/LICENSE",
+    "sha256": "6ee769c9ac4dac9abb16b98b1341e9528ff9f4ab685481410d3376d14148f3a9"
+  },
+  {
+    "project": "tmds.dbus",
+    "url": "https://raw.githubusercontent.com/tmds/Tmds.DBus/b4a7fed0b878f74cb54f7cca84d2889af4e596ba/COPYING",
+    "sha256": "aca3b49277abcc7886ccb2f115603a9f5b15fc3f96019a10c00f2974098b210c"
+  }
+]
