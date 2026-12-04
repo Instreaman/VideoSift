@@ -43,4 +43,9 @@ jobs:
         run: ./scripts/test_desktop_window.ps1 -ApplicationDll desktop/VideoSift.Desktop/bin/Release/net10.0/VideoSift.Desktop.dll
       - name: Linux native window
         if: runner.os == 'Linux'
-        run: xvfb-run -a pwsh -NoProfile -File scripts/test_desktop_window.ps1 -ApplicationDll desktop/VideoSift.Desktop/bin/Release/net10.0/VideoSift.Desktop.dll
+        run: |
+          if ! command -v xwininfo >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends x11-utils
+          fi
+          xvfb-run -a pwsh -NoProfile -File scripts/test_desktop_window.ps1 -ApplicationDll desktop/VideoSift.Desktop/bin/Release/net10.0/VideoSift.Desktop.dll
