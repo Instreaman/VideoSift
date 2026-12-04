@@ -46,7 +46,9 @@ Rust core 已提供分阶段缓存和[中文子串检索对照实验](docs/CACHE
 
 Phase 07 的 Rust 服务处理授权的本地媒体。桌面端可查询、暂停、取消和恢复持久化任务。Fast 优先使用字幕，缺字幕时运行本地语音识别；Standard 增加关键帧 OCR；Deep 提高采样上限并以第二种尺度识别画面。三种模式均可用离线 Mock Provider 导出带时码的证据。[系统集成运行说明](docs/SYSTEM_INTEGRATION.md)
 
-后续计划包括经过隔离验证的真实 Codex CLI 总结、转写文本检索接入及基于实测的加速。
+Standard 和 Deep 最多为四张选定帧复用一次 CPU OCR 会话。[性能实测与设备覆盖](docs/PERFORMANCE.md)
+
+后续计划包括经过隔离验证的真实 Codex CLI 总结及转写文本检索接入。
 
 已提供 Rust core 库的任务状态转换、状态字段序列化、[有界 Mock 调度](docs/SCHEDULER.md)和[进程监管](docs/PROCESS_SUPERVISION.md)。规则和边界见
 [任务状态机](docs/TASK_STATE.md)和 [SQLite 任务存储](docs/STORAGE.md)，构建检查见 [开发说明](CONTRIBUTING.md)。

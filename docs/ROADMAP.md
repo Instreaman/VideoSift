@@ -30,7 +30,9 @@ Phase 05 已验收并合并，交付离线 Mock 知识笔记、证据预算与�
 
 Phase 06 已验收并合并，提供五个原生页面、可切换的均衡工作台与阅读布局、P5 笔记导入和引文定位。[桌面端](DESKTOP.md)
 
-Phase 07 已接入真实核心的桌面任务控制、本地三模式流水线、显式恢复与知识结果导出，等待验收。[运行方式及验证边界](SYSTEM_INTEGRATION.md)
+Phase 07 已验收并合并，交付真实核心的桌面任务控制、本地三模式流水线、显式恢复与知识结果导出。[运行方式及验证边界](SYSTEM_INTEGRATION.md)
+
+Phase 08 已完成固定样本对照，待验收。Standard 和 Deep 复用有界 OCR 会话；Windows CPU、GPU 和 NPU 已实测同一识别子图。[性能、质量与限制](PERFORMANCE.md)
 
 | Phase | 交付边界 | 进入/验收标准 |
 | --- | --- | --- |

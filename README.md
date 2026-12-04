@@ -66,7 +66,9 @@ Standard adds keyframe OCR. Deep samples more frames and uses a second OCR scale
 All three export timestamped evidence with the offline Mock Provider.
 [Run the integrated pipeline](docs/SYSTEM_INTEGRATION.md)
 
-Planned work includes isolated real Codex CLI summaries, integrated transcript search and measured acceleration.
+Standard and Deep reuse one CPU OCR session for up to four selected frames. [Performance measurements and device coverage](docs/PERFORMANCE.md)
+
+Planned work includes isolated real Codex CLI summaries and integrated transcript search.
 
 ## Validate Phase 0
 
