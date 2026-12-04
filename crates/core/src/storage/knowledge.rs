@@ -56,7 +56,8 @@ impl TaskStore {
         }
         let context: Value =
             serde_json::from_slice(&bytes).map_err(|_| StorageError::ResultIntegrity)?;
-        if context["task_id"] != task.to_string() {
+        let expected_id = task.to_string();
+        if context["task_id"].as_str() != Some(expected_id.as_str()) {
             return Err(StorageError::ResultIntegrity);
         }
         Ok(context)
