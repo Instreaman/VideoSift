@@ -77,6 +77,9 @@ retry_after_ms，不携带原始正文/凭据/路径。超时归属正在执行�
 
 ## 公共数据约束
 
+[学习笔记 v1](knowledge.schema.json) 在数据文档中复用 v0.1 的 Summary，新增类型化笔记和引文。
+每项笔记关联当前摘要的知识点。每个引文 ID 与摘要中的声明对应，运行时还检查原文、时间戳与实际证据快照。[知识笔记](../docs/KNOWLEDGE.md)
+
 见 [domain.schema.json](domain.schema.json) 的 $defs：VideoSource、Video、FileReference、
 ProcessingTask、TranscriptSegment、Transcript、Keyframe、KnowledgeItem、Summary、Error。
 wire 字段 snake_case；空值与缺字段不同。媒体时间为整数毫秒半开区间，不依赖墙钟时间。

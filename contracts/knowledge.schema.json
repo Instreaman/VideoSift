@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://videosift.local/contracts/v1/knowledge.schema.json",
+  "title": "VideoSift study notes",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "summary",
+    "notes",
+    "citations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "summary": {
+      "$ref": "https://videosift.local/contracts/v0.1/domain.schema.json#/$defs/Summary"
+    },
+    "notes": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/Note"
+      },
+      "minItems": 1
+    },
+    "citations": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/Citation"
+      }
+    }
+  },
+  "$defs": {
+    "Text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536
+    },
+    "Note": {
+      "type": "object",
+      "properties": {
+        "knowledge_item_id": {
+          "$ref": "https://videosift.local/contracts/v0.1/domain.schema.json#/$defs/KnowledgeItem/properties/knowledge_item_id"
+        }
+      },
+      "required": [
+        "kind",
+        "knowledge_item_id"
+      ],
+      "unevaluatedProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "formula"
+            },
+            "expression": {
+              "$ref": "#/$defs/Text"
+            }
+          },
+          "required": [
+            "expression"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "code"
+            },
+            "code": {
+              "$ref": "#/$defs/Text"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "command": {
+              "$ref": "#/$defs/Text"
+            }
+          },
+          "required": [
+            "command"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "step"
+            },
+            "instruction": {
+              "$ref": "#/$defs/Text"
+            }
+          },
+          "required": [
+            "instruction"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "review_question"
+            },
+            "question": {
+              "$ref": "#/$defs/Text"
+            },
+            "answer": {
+              "$ref": "#/$defs/Text"
+            }
+          },
+          "required": [
+            "question",
+            "answer"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "term"
+            },
+            "term": {
+              "$ref": "#/$defs/Text"
+            },
+            "full_name": {
+              "$ref": "#/$defs/Text"
+            }
+          },
+          "required": [
+            "term",
+            "full_name"
+          ]
+        }
+      ]
+    },
+    "Citation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidence_id",
+        "start_ms",
+        "end_ms",
+        "quote"
+      ],
+      "properties": {
+        "evidence_id": {
+          "$ref": "https://videosift.local/contracts/v0.1/domain.schema.json#/$defs/TranscriptSegment/properties/evidence_id"
+        },
+        "start_ms": {
+          "$ref": "https://videosift.local/contracts/v0.1/domain.schema.json#/$defs/TranscriptSegment/properties/start_ms"
+        },
+        "end_ms": {
+          "$ref": "https://videosift.local/contracts/v0.1/domain.schema.json#/$defs/TranscriptSegment/properties/end_ms"
+        },
+        "quote": {
+          "$ref": "#/$defs/Text"
+        }
+      }
+    }
+  }
+}

@@ -25,6 +25,9 @@ Phase 03 交付受监管的 Python JSONL Worker，包括握手、版本检查、
 Phase 04 提供本地媒体探测、显式选轨、限长 PCM、源时间映射及局部变化关键帧。
 已有 CPU 解码基线及 Windows QSV/D3D11VA 实测。[媒体接口、测试和限制](MEDIA.md)
 
+Phase 05 已实现离线 Mock 知识笔记、证据预算与引用校验、限额暂停及显式恢复，等待阶段验收。
+真实 Codex Provider 受隔离门禁保护，当前返回不可用。[知识笔记与验证范围](KNOWLEDGE.md)
+
 | Phase | 交付边界 | 进入/验收标准 |
 | --- | --- | --- |
 | 0 架构与环境 | 环境审计、规范、协议/Schema、校验、README、阶段 PR | 文档/Schema 一致；有效/无效 fixtures 校验；报告限制；用户验收 |

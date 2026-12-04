@@ -1,6 +1,7 @@
 //! SQLite ownership, schema upgrades and durable task transitions.
 
 pub mod cache;
+mod knowledge;
 mod migrations;
 mod publication;
 
@@ -101,6 +102,7 @@ pub struct TaskStore {
     connection: Connection,
     path: PathBuf,
     owner: Arc<File>,
+    cancellations: tokio::sync::watch::Sender<()>,
     startup_cache_cleanup_error: Option<StorageError>,
 }
 
@@ -156,6 +158,7 @@ impl TaskStore {
             connection,
             path,
             owner: Arc::new(owner),
+            cancellations: tokio::sync::watch::channel(()).0,
             startup_cache_cleanup_error: None,
         };
         store.startup_cache_cleanup_error = store.cleanup_cache().err();
@@ -173,6 +176,7 @@ impl TaskStore {
             connection: Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_WRITE)?,
             path: self.path.clone(),
             owner: Arc::clone(&self.owner),
+            cancellations: self.cancellations.clone(),
             startup_cache_cleanup_error: None,
         })
     }
@@ -242,19 +246,21 @@ impl TaskStore {
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let next = state(&tx, task)?.transition(TaskEvent::Dispatch)?;
-        let nonce = tx.query_row(
-            "UPDATE processing_task SET state = ?1, execution = randomblob(16)
-            WHERE id = ?2 RETURNING execution",
-            params![next, task],
-            |row| row.get(0),
-        )?;
+        let ticket = dispatch_in(&tx, task)?;
         tx.commit()?;
-        Ok(ExecutionTicket { task, nonce })
+        Ok(ticket)
     }
 
     pub fn cancel(&mut self, task: i64) -> Result<TaskState, StorageError> {
-        self.request(task, TaskEvent::RequestCancel)
+        let next = self.request(task, TaskEvent::RequestCancel)?;
+        if next == TaskState::CancelRequested {
+            self.cancellations.send_replace(());
+        }
+        Ok(next)
+    }
+
+    pub(crate) fn cancellation_events(&self) -> tokio::sync::watch::Receiver<()> {
+        self.cancellations.subscribe()
     }
 
     pub fn pause(&mut self, task: i64) -> Result<TaskState, StorageError> {
@@ -270,6 +276,12 @@ impl TaskStore {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let next = state(&tx, task)?.transition(event)?;
+        if next == TaskState::Cancelled {
+            tx.execute(
+                "UPDATE knowledge_request SET error=NULL WHERE task_id=?1",
+                [task],
+            )?;
+        }
         tx.execute(
             "UPDATE processing_task SET state = ?1 WHERE id = ?2",
             params![next, task],
@@ -359,6 +371,17 @@ impl TaskStore {
         tx.commit()?;
         Ok(())
     }
+}
+
+fn dispatch_in(connection: &Connection, task: i64) -> Result<ExecutionTicket, StorageError> {
+    let next = state(connection, task)?.transition(TaskEvent::Dispatch)?;
+    let nonce = connection.query_row(
+        "UPDATE processing_task SET state = ?1, execution = randomblob(16)
+         WHERE id = ?2 RETURNING execution",
+        params![next, task],
+        |row| row.get(0),
+    )?;
+    Ok(ExecutionTicket { task, nonce })
 }
 
 fn execution_state(

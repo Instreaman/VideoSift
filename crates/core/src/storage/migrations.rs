@@ -40,6 +40,14 @@ const MIGRATIONS: &[&str] = &[
      ) STRICT;
      ALTER TABLE processing_task RENAME COLUMN output_ref TO legacy_output_ref;
      ALTER TABLE processing_task ADD COLUMN output_ref TEXT REFERENCES task_result(digest);",
+    "CREATE TABLE knowledge_request (
+        task_id INTEGER PRIMARY KEY REFERENCES processing_task(id),
+        provider TEXT NOT NULL,
+        context BLOB NOT NULL,
+        digest BLOB NOT NULL CHECK(length(digest)=32),
+        error BLOB
+     ) STRICT;
+     CREATE TABLE suspended_provider (provider TEXT PRIMARY KEY) STRICT;",
 ];
 
 fn checked_version(connection: &Connection, application_id: i32) -> Result<i32, StorageError> {

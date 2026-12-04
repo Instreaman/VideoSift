@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::io::{BufRead, Cursor};
 use std::path::Path;
 use std::sync::LazyLock;
@@ -333,29 +332,11 @@ impl Frames {
     }
 }
 
-// Register both embedded resources so cross-schema references stay offline.
-fn contract_validator(document: &str, definition: &str) -> jsonschema::Validator {
-    let mut options = jsonschema::options();
-    for source in [
-        include_str!("../../../contracts/rpc.schema.json"),
-        include_str!("../../../contracts/domain.schema.json"),
-    ] {
-        let schema: Value = serde_json::from_str(source).expect("embedded contract");
-        let id = schema["$id"].as_str().expect("contract URI").to_owned();
-        options = options.with_resource(id, jsonschema::Resource::from_contents(schema));
-    }
-    let reference = format!(
-        "https://videosift.local/contracts/v0.1/{document}.schema.json#/$defs/{definition}"
-    );
-    options
-        .build(&json!({"$ref":reference}))
-        .expect("valid embedded definition")
-}
-
-static HANDSHAKE: LazyLock<jsonschema::Validator> =
-    LazyLock::new(|| contract_validator("rpc", "HandshakeResult"));
-static TRANSCRIPT: LazyLock<jsonschema::Validator> =
-    LazyLock::new(|| contract_validator("domain", "Transcript"));
+static HANDSHAKE: LazyLock<jsonschema::Validator> = LazyLock::new(|| {
+    crate::contracts::validator(
+        "https://videosift.local/contracts/v0.1/rpc.schema.json#/$defs/HandshakeResult",
+    )
+});
 
 fn success_payload<'a>(frame: &'a Value, id: &str) -> Option<&'a Value> {
     if frame.as_object()?.len() != 3 || frame["jsonrpc"] != "2.0" || frame["id"] != id {
@@ -445,30 +426,12 @@ async fn transcribe(
         }
     }
     let result = success_payload(&frame, "transcribe").ok_or(HandshakeError::InvalidResponse)?;
-    if !TRANSCRIPT.is_valid(result)
+    if !crate::contracts::valid_transcript(result)
         || result["task_id"] != task
         || result["language"] != language
         || video_id.is_some_and(|video_id| result["video_id"] != video_id)
     {
         return Err(HandshakeError::InvalidResponse);
-    }
-    let mut evidence = HashSet::new();
-    let mut previous = 0.0;
-    for segment in result["segments"]
-        .as_array()
-        .ok_or(HandshakeError::InvalidResponse)?
-    {
-        // Schema bounds integer milliseconds to the exactly representable range of f64.
-        let start = segment["start_ms"]
-            .as_f64()
-            .ok_or(HandshakeError::InvalidResponse)?;
-        let end = segment["end_ms"]
-            .as_f64()
-            .ok_or(HandshakeError::InvalidResponse)?;
-        if start < previous || end <= start || !evidence.insert(segment["evidence_id"].as_str()) {
-            return Err(HandshakeError::InvalidResponse);
-        }
-        previous = start;
     }
     Ok(result.clone())
 }

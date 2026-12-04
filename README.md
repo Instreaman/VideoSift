@@ -44,6 +44,10 @@ Phase 04 adds supervised local media probing, time-aligned PCM extraction and ke
 keeps local changes. CPU is the default. Hardware decode measurements use synthetic input.
 [Media interfaces and measurements](docs/MEDIA.md)
 
+Phase 05 adds offline Mock study notes from a shared Transcript. The Rust CLI exports a versioned
+JSON document with timestamped quotations and can reopen its evidence after restart. The real
+Codex provider remains unavailable until tool and credential isolation is verified. [Knowledge CLI](docs/KNOWLEDGE.md)
+
 Present in this repository:
 
 - Architecture, ownership boundaries, security rules and phased acceptance criteria.
@@ -55,7 +59,7 @@ Present in this repository:
 See [SQLite task storage](docs/STORAGE.md), [process supervision](docs/PROCESS_SUPERVISION.md), [bounded Mock scheduling](docs/SCHEDULER.md), [task state rules](docs/TASK_STATE.md) and [Rust checks](CONTRIBUTING.md).
 
 Planned work includes a subtitle-first transcript pipeline with local speech recognition,
-integrating keyframes with OCR, knowledge notes with timestamped evidence, Fast/Standard/Deep processing, Codex CLI
+integrating keyframes with OCR, Fast/Standard/Deep processing, isolated real Codex CLI
 summaries, integrated transcript search, a native desktop UI and measured acceleration.
 
 ## Validate Phase 0

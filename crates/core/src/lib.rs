@@ -1,6 +1,8 @@
 //! Task lifecycle rules owned by the VideoSift core.
 
 pub mod bilibili;
+mod contracts;
+pub mod knowledge;
 pub mod local_file;
 pub mod media;
 pub mod task;

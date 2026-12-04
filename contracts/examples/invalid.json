@@ -772,5 +772,137 @@
       }
     },
     "expected_error": "schema"
+  },
+  {
+    "name": "unknown_note_item",
+    "schema": "knowledge.schema.json",
+    "instance": {
+      "schema_version": "1.0.0",
+      "summary": {
+        "protocol_version": "0.1.0",
+        "task_id": "task_1",
+        "video_id": "video_a",
+        "title": "Example",
+        "evidence_ids": [
+          "e1"
+        ],
+        "items": [
+          {
+            "knowledge_item_id": "item_1",
+            "text": "Synthetic equation",
+            "origin": "video",
+            "evidence_ids": [
+              "e1"
+            ],
+            "confidence": null,
+            "uncertainty": null
+          }
+        ]
+      },
+      "notes": [
+        {
+          "knowledge_item_id": "absent",
+          "kind": "formula",
+          "expression": "x+y"
+        }
+      ],
+      "citations": [
+        {
+          "evidence_id": "e1",
+          "quote": "x+y",
+          "start_ms": 0,
+          "end_ms": 100
+        }
+      ]
+    },
+    "expected_error": "semantic"
+  },
+  {
+    "name": "missing_term_full_name",
+    "schema": "knowledge.schema.json",
+    "instance": {
+      "schema_version": "1.0.0",
+      "summary": {
+        "protocol_version": "0.1.0",
+        "task_id": "task_1",
+        "video_id": "video_a",
+        "title": "Example",
+        "evidence_ids": [
+          "e1"
+        ],
+        "items": [
+          {
+            "knowledge_item_id": "item_1",
+            "text": "Synthetic equation",
+            "origin": "video",
+            "evidence_ids": [
+              "e1"
+            ],
+            "confidence": null,
+            "uncertainty": null
+          }
+        ]
+      },
+      "notes": [
+        {
+          "knowledge_item_id": "item_1",
+          "kind": "term",
+          "expression": "x+y"
+        }
+      ],
+      "citations": [
+        {
+          "evidence_id": "e1",
+          "quote": "x+y",
+          "start_ms": 0,
+          "end_ms": 100
+        }
+      ]
+    },
+    "expected_error": "schema"
+  },
+  {
+    "name": "undeclared_citation",
+    "schema": "knowledge.schema.json",
+    "instance": {
+      "schema_version": "1.0.0",
+      "summary": {
+        "protocol_version": "0.1.0",
+        "task_id": "task_1",
+        "video_id": "video_a",
+        "title": "Example",
+        "evidence_ids": [
+          "e1"
+        ],
+        "items": [
+          {
+            "knowledge_item_id": "item_1",
+            "text": "Synthetic equation",
+            "origin": "video",
+            "evidence_ids": [
+              "e1"
+            ],
+            "confidence": null,
+            "uncertainty": null
+          }
+        ]
+      },
+      "notes": [
+        {
+          "knowledge_item_id": "item_1",
+          "kind": "formula",
+          "expression": "x+y"
+        }
+      ],
+      "citations": [
+        {
+          "evidence_id": "e2",
+          "quote": "x+y",
+          "start_ms": 0,
+          "end_ms": 100
+        }
+      ]
+    },
+    "expected_error": "semantic"
   }
 ]

@@ -1,7 +1,11 @@
 //! Bounded local-media operations. Rust owns authorization, process lifetime and timestamps.
 
+mod continuity;
 mod frames;
+pub(crate) mod observations;
 mod runner;
+#[path = "media/reader_visual.rs"]
+pub mod visual;
 
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -143,8 +147,39 @@ impl StagedMedia {
         self.source_id
     }
 
+    pub(crate) fn source_sha256(&self) -> Result<String, MediaError> {
+        std::fs::File::open(self.path())
+            .and_then(observations::sha256)
+            .map_err(|e| MediaError::Staging(e.kind()))
+    }
+
     fn path(&self) -> PathBuf {
         self.directory.path().join("media")
+    }
+
+    /// Publish the verified snapshot without overwriting an existing user file.
+    pub(crate) fn publish_replay(&self, parent: &Path, name: &str) -> Result<(), MediaError> {
+        let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(staging)?;
+        let mut input = std::fs::File::open(self.path()).map_err(staging)?;
+        std::io::copy(&mut input, temp.as_file_mut()).map_err(staging)?;
+        temp.as_file().sync_all().map_err(staging)?;
+        match temp.persist_noclobber(parent.join(name)) {
+            Ok(_) => Ok(()),
+            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => {
+                let existing = open_authorized(parent, Path::new(name))?;
+                if blake3::Hasher::new()
+                    .update_reader(existing)
+                    .map_err(staging)?
+                    .finalize()
+                    == self.source_id
+                {
+                    Ok(())
+                } else {
+                    Err(MediaError::InvalidOutput)
+                }
+            }
+            Err(e) => Err(staging(e.error)),
+        }
     }
 }
 
@@ -163,6 +198,8 @@ pub struct MediaStream {
 
 #[derive(Debug, Clone)]
 pub struct MediaInfo {
+    pub(crate) observation_duration_ms: Option<u64>,
+    first_subtitle: Option<u32>,
     pub duration_ms: Option<u64>,
     pub streams: Vec<MediaStream>,
     source_id: blake3::Hash,
@@ -449,6 +486,15 @@ fn input_options() -> Vec<OsString> {
 }
 
 fn ffmpeg_input(input: &StagedMedia, level: &str, decoder: Decoder) -> Vec<OsString> {
+    ffmpeg_input_at(input, level, decoder, None)
+}
+
+fn ffmpeg_input_at(
+    input: &StagedMedia,
+    level: &str,
+    decoder: Decoder,
+    seek_ms: Option<u64>,
+) -> Vec<OsString> {
     let mut args = strings([
         "-hide_banner",
         "-nostdin",
@@ -480,6 +526,9 @@ fn ffmpeg_input(input: &StagedMedia, level: &str, decoder: Decoder) -> Vec<OsStr
         args.extend(strings(["-hwaccel_output_format", format]));
     }
     args.extend(input_options());
+    if let Some(ms) = seek_ms {
+        args.extend(strings(["-ss", &seconds(ms)]));
+    }
     args.push("-i".into());
     args.push(input.path().into());
     args
@@ -523,17 +572,22 @@ fn parse_probe(raw: &[u8], source_id: blake3::Hash) -> Result<MediaInfo, MediaEr
                 * 1000.0;
             (0.0..=MAX_TIMESTAMP_MS as f64)
                 .contains(&number)
-                .then_some(number.ceil() as u64)
+                .then_some(number)
                 .ok_or(MediaError::InvalidOutput)
         })
         .transpose()?;
     let mut streams = Vec::new();
+    let mut first_subtitle = None;
     let mut indexes = HashSet::new();
     for stream in data.streams {
         if !indexes.insert(stream.index) {
             return Err(MediaError::InvalidOutput);
         }
         let kind = match stream.codec_type.as_deref() {
+            Some("subtitle") => {
+                first_subtitle.get_or_insert(stream.index);
+                continue;
+            }
             Some("audio") => StreamKind::Audio,
             Some("video") if stream.disposition.and_then(|entry| entry.attached_pic) != Some(1) => {
                 StreamKind::Video
@@ -557,7 +611,9 @@ fn parse_probe(raw: &[u8], source_id: blake3::Hash) -> Result<MediaInfo, MediaEr
         });
     }
     Ok(MediaInfo {
-        duration_ms,
+        observation_duration_ms: duration_ms.map(|n| n.floor() as u64),
+        first_subtitle,
+        duration_ms: duration_ms.map(|n| n.ceil() as u64),
         streams,
         source_id,
     })
