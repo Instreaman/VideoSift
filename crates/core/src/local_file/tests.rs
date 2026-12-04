@@ -15,7 +15,10 @@ fn final_open_rejects_directory_moved_out_of_root_before_read() {
     let pending = prepare_file(&root, relative, |dir, name| dir.open_dir_nofollow(name)).unwrap();
     fs::rename(root.join("clips"), temp.path().join("relocated")).unwrap();
     // Opening itself must fail; no readable file can reach identify().
-    assert!(matches!(pending.open(), Err(LocalFileError::NotFound)));
+    assert!(matches!(
+        pending.open(),
+        Err(LocalFileError::NotFound | LocalFileError::Access(io::ErrorKind::Unsupported))
+    ));
 }
 
 #[cfg(target_os = "linux")]
@@ -33,7 +36,10 @@ fn final_open_rejects_an_intermediate_link_even_within_the_root() {
     .unwrap();
     fs::rename(root.path().join("clips"), root.path().join("renamed")).unwrap();
     symlink("renamed", root.path().join("clips")).unwrap();
-    assert!(matches!(pending.open(), Err(LocalFileError::Link)));
+    assert!(matches!(
+        pending.open(),
+        Err(LocalFileError::Link | LocalFileError::Access(io::ErrorKind::Unsupported))
+    ));
 }
 
 #[cfg(windows)]

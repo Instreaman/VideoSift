@@ -54,7 +54,24 @@ impl TaskStore {
         if blake3::hash(&bytes).as_bytes().as_slice() != digest {
             return Err(StorageError::ResultIntegrity);
         }
-        serde_json::from_slice(&bytes).map_err(|_| StorageError::ResultIntegrity)
+        let context: Value =
+            serde_json::from_slice(&bytes).map_err(|_| StorageError::ResultIntegrity)?;
+        let expected_id = task.to_string();
+        if context["task_id"].as_str() != Some(expected_id.as_str()) {
+            return Err(StorageError::ResultIntegrity);
+        }
+        Ok(context)
+    }
+
+    /// Verify the persisted document against the evidence owned by this task before display.
+    pub fn knowledge_result(&self, task: i64) -> Result<Option<Value>, StorageError> {
+        let context = self.knowledge_context(task)?;
+        self.task_result(task)?
+            .map(|bytes| {
+                crate::knowledge::checked_document(&bytes, &context)
+                    .map_err(|_| StorageError::ResultIntegrity)
+            })
+            .transpose()
     }
 
     pub fn knowledge_error(&self, task: i64) -> Result<Option<Value>, StorageError> {

@@ -62,8 +62,9 @@ pub(crate) fn checked_document(bytes: &[u8], request: &Value) -> Result<Value, P
         let id = citation["evidence_id"].as_str().expect("validated ID");
         let span = evidence.get(id).ok_or(ProviderFailure::InvalidEvidence)?;
         if !cited.insert(id)
-            || span["start_ms"] != citation["start_ms"]
-            || span["end_ms"] != citation["end_ms"]
+            // Both schemas bound integer milliseconds to the exact JSON number range.
+            || span["start_ms"].as_f64() != citation["start_ms"].as_f64()
+            || span["end_ms"].as_f64() != citation["end_ms"].as_f64()
             || !span["text"]
                 .as_str()
                 .expect("validated text")

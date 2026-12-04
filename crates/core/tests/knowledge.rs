@@ -212,6 +212,10 @@ async fn invalid_outputs_and_timeout_leave_durable_failure_and_no_result() {
             InvalidEvidence,
         ),
         (
+            Reply::Modify(|d| d["citations"][0]["end_ms"] = json!(99.5)),
+            InvalidOutput,
+        ),
+        (
             Reply::Modify(|d| {
                 let item = d["summary"]["items"][0].clone();
                 d["summary"]["items"].as_array_mut().unwrap().push(item);
@@ -236,6 +240,66 @@ async fn invalid_outputs_and_timeout_leave_durable_failure_and_no_result() {
         );
         assert!(store.task_result(task).unwrap().is_none());
     }
+}
+
+#[tokio::test]
+async fn equivalent_integer_timestamps_bind_in_both_directions() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = TaskStore::open(dir.path()).unwrap();
+    let mut input = transcript(&["Time boundary"]);
+    input["segments"][0]["end_ms"] = json!(100.0);
+    let task = store
+        .submit_knowledge(context(&input).unwrap(), ProviderId::Mock)
+        .unwrap();
+    let provider = Fixture::new(Reply::Modify(|doc| {
+        doc["citations"][0]["start_ms"] = json!(0.0);
+        doc["citations"][0]["end_ms"] = json!(100);
+    }));
+    assert_eq!(
+        execute(&mut store, task, &provider).await.unwrap(),
+        TaskState::Succeeded
+    );
+    drop(store);
+    let reopened = TaskStore::open(dir.path()).unwrap();
+    assert_eq!(
+        reopened.knowledge_result(task).unwrap().unwrap()["citations"][0]["quote"],
+        "Time boundary"
+    );
+}
+
+#[tokio::test]
+async fn valid_digest_from_another_task_cannot_be_returned_as_its_knowledge() {
+    use videosift_core::storage::StorageError;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = TaskStore::open(dir.path()).unwrap();
+    let first = submit(&mut store);
+    let second = submit(&mut store);
+    assert!(store.knowledge_result(first).unwrap().is_none());
+    for task in [first, second] {
+        execute(&mut store, task, &MockProvider).await.unwrap();
+    }
+    drop(store);
+    let db = rusqlite::Connection::open(dir.path().join("tasks.sqlite3")).unwrap();
+    db.execute("UPDATE processing_task SET output_ref=(SELECT output_ref FROM processing_task WHERE id=?2) WHERE id=?1", [first, second]).unwrap();
+    let store = TaskStore::open(dir.path()).unwrap();
+    assert!(matches!(
+        store.knowledge_result(first),
+        Err(StorageError::ResultIntegrity)
+    ));
+    assert_eq!(
+        store.knowledge_result(second).unwrap().unwrap()["summary"]["task_id"],
+        second.to_string()
+    );
+    db.execute("UPDATE knowledge_request SET (context,digest)=(SELECT context,digest FROM knowledge_request WHERE task_id=?2) WHERE task_id=?1", [first, second]).unwrap();
+    assert!(matches!(
+        store.knowledge_context(first),
+        Err(StorageError::ResultIntegrity)
+    ));
+    assert!(matches!(
+        store.knowledge_result(first),
+        Err(StorageError::ResultIntegrity)
+    ));
 }
 
 #[tokio::test]

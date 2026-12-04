@@ -34,7 +34,9 @@ Phase 07 已验收并合并，交付真实核心的桌面任务控制、本地�
 
 Phase 08 已验收并合并。Standard 和 Deep 复用有界 OCR 会话；Windows CPU、GPU 和 NPU 已实测同一识别子图。桌面与核心空闲工作集 267.21 MB 超过 150 MB 初步目标，已作为已知偏差接受。[性能、质量与限制](PERFORMANCE.md)
 
-Phase 09 Windows x64 发布候选进入验收：按用户安装、配置迁移、离线回退、依赖声明与签名方案。[安装与复验](WINDOWS_PACKAGE.md)
+Phase 09 已验收并合并，交付 Windows x64 按用户安装候选、配置迁移、离线回退、依赖声明与签名方案。[安装与复验](WINDOWS_PACKAGE.md)
+
+Phase 10 最终审查进入验收，覆盖任务结果归属、引文时码、文件授权和安装清单回归。[审查范围、验证方式和已知限制](SYSTEM_REVIEW.md)
 
 | Phase | 交付边界 | 进入/验收标准 |
 | --- | --- | --- |

@@ -14,6 +14,7 @@ try {
         Copy-Item -LiteralPath $file.FullName -Destination $kit
     }
     Copy-Item -LiteralPath 'packaging/windows/test-installed.ps1' -Destination $kit
+    Copy-Item -LiteralPath (Join-Path $Output 'payload-files.json') -Destination $kit
     $logs = [IO.Directory]::CreateDirectory((Join-Path $kit 'logs')).FullName
     icacls.exe $kit /grant ("*" + $sid + ':(OI)(CI)(RX)') | Out-Null
     if ($LASTEXITCODE) { throw 'Could not grant kit read access' }

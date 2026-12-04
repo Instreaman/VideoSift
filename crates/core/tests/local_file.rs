@@ -8,16 +8,11 @@ use videosift_core::local_file::{LocalFileError as Error, validate_local_file};
 #[test]
 fn serializes_the_shared_fixture_for_a_readable_non_media_file() {
     let root = tempdir().unwrap();
-    let relative = if cfg!(any(windows, target_os = "linux")) {
-        Path::new("合成 目录").join("private clip.unknown")
-    } else {
-        Path::new("合成 clip.unknown").to_owned()
-    };
-    let absolute = root.path().join(&relative);
-    fs::create_dir(absolute.parent().unwrap()).unwrap();
+    let relative = Path::new("合成 clip.unknown");
+    let absolute = root.path().join(relative);
     fs::write(&absolute, b"abc").unwrap();
 
-    let source = validate_local_file(root.path(), &relative).unwrap();
+    let source = validate_local_file(root.path(), relative).unwrap();
     assert_eq!(validate_local_file(root.path(), &absolute).unwrap(), source);
     let fixtures: Vec<Value> =
         serde_json::from_str(include_str!("../../../contracts/examples/valid.json")).unwrap();
@@ -108,16 +103,35 @@ fn rejects_links_in_any_component_and_special_files() {
     );
 }
 
-#[cfg(all(unix, not(target_os = "linux")))]
 #[test]
-fn denies_nested_inputs_without_a_supported_rooted_open() {
+fn nested_input_requires_platform_support_for_a_rooted_open() {
     let root = tempdir().unwrap();
     fs::create_dir(root.path().join("clips")).unwrap();
     fs::write(root.path().join("clips/input"), b"fixture").unwrap();
-    assert_eq!(
-        validate_local_file(root.path(), Path::new("clips/input")),
-        Err(Error::Access(std::io::ErrorKind::Unsupported))
-    );
+    #[cfg(target_os = "linux")]
+    let supported = {
+        use rustix::fs::{Mode, OFlags, ResolveFlags, openat2};
+        let dir = fs::File::open(root.path()).unwrap();
+        match openat2(
+            &dir,
+            ".",
+            OFlags::RDONLY,
+            Mode::empty(),
+            ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
+        ) {
+            Ok(_) => true,
+            Err(rustix::io::Errno::NOSYS | rustix::io::Errno::INVAL) => false,
+            Err(error) => panic!("unexpected rooted open probe error: {error}"),
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let supported = cfg!(windows);
+    let actual = validate_local_file(root.path(), Path::new("clips/input"));
+    if supported {
+        assert!(actual.is_ok());
+    } else {
+        assert_eq!(actual, Err(Error::Access(std::io::ErrorKind::Unsupported)));
+    }
 }
 
 #[cfg(windows)]
