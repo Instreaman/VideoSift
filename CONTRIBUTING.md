@@ -47,7 +47,7 @@ CI 用 Python 3.12 验证最低开发版本，不依赖当前宿主 Python 版�
 | --- | --- |
 | Rust workspace | cargo fmt --check；cargo clippy --workspace --all-targets -- -D warnings；cargo test --workspace |
 | Python Worker | uv 环境内 ruff check；ruff format --check；pytest |
-| .NET solution | dotnet format --verify-no-changes；dotnet build；dotnet test |
+| .NET 桌面 | 锁定还原、dotnet format、Release 构建与测试、双平台原生窗口启动，见[桌面端检查命令](docs/DESKTOP.md) |
 | 自定义原生模块 | clang-format 检查；CMake build；CTest；适用的 clang-tidy |
 | 任意跨语言 DTO | 同一 fixtures 的序列化往返、Schema 和语义校验 |
 

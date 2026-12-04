@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="VideoSift.Desktop/VideoSift.Desktop.csproj" />
+  <Project Path="VideoSift.Desktop.Tests/VideoSift.Desktop.Tests.csproj" />
+</Solution>

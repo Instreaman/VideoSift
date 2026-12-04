@@ -1,0 +1,162 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:VideoSift.Desktop.ViewModels" xmlns:data="using:VideoSift.Desktop.Data" xmlns:views="using:VideoSift.Desktop.Views" x:Class="VideoSift.Desktop.MainWindow" x:DataType="vm:Workspace" Title="VideoSift" Width="1120" Height="750" MinWidth="420" MinHeight="360">
+  <Grid Name="Shell" ColumnDefinitions="160,*" RowDefinitions="Auto,*">
+    <Border Name="NavPanel" Grid.RowSpan="2" Padding="12,16" Background="{DynamicResource Brush.Surface}">
+      <StackPanel Spacing="12">
+        <TextBlock FontSize="20" FontWeight="Bold" Text="VideoSift"/>
+        <StackPanel Name="NavButtons" Spacing="4" AutomationProperties.Name="{DynamicResource S.Nav}">
+          <Button Name="NavOverview" Classes="nav" Tag="Overview" AutomationProperties.Name="{DynamicResource S.Overview}" Click="Navigate">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Path Width="18" Height="18" Stretch="Uniform" Data="M2 9 L10 2 L18 9 M4 8 V18 H8 V12 H12 V18 H16 V8" Stroke="{DynamicResource Brush.Text}" StrokeThickness="1.5"/>
+              <TextBlock Text="{DynamicResource S.Overview}"/>
+            </StackPanel>
+          </Button>
+          <Button Name="NavTasks" Classes="nav" Tag="Tasks" AutomationProperties.Name="{DynamicResource S.Tasks}" Click="Navigate">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Path Width="18" Height="18" Stretch="Uniform" Data="M2 4 H5 V7 H2 Z M8 5 H18 M2 12 H5 V15 H2 Z M8 13 H18" Stroke="{DynamicResource Brush.Text}" StrokeThickness="1.5"/>
+              <TextBlock Text="{DynamicResource S.Tasks}"/>
+            </StackPanel>
+          </Button>
+          <Button Name="NavLibrary" Classes="nav" Tag="Library" AutomationProperties.Name="{DynamicResource S.Library}" Click="Navigate">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Path Width="18" Height="18" Stretch="Uniform" Data="M2 4 H6 Q9 4 10 6 Q11 4 14 4 H18 V16 H14 Q11 16 10 18 Q9 16 6 16 H2 Z M10 6 V17" Stroke="{DynamicResource Brush.Text}" StrokeThickness="1.5"/>
+              <TextBlock Text="{DynamicResource S.Library}"/>
+            </StackPanel>
+          </Button>
+          <Button Name="NavPerformance" Classes="nav" Tag="Performance" AutomationProperties.Name="{DynamicResource S.Performance}" Click="Navigate">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Path Width="18" Height="18" Stretch="Uniform" Data="M2 2 V17 H18 M4 13 L8 9 L11 11 L17 4" Stroke="{DynamicResource Brush.Text}" StrokeThickness="1.5"/>
+              <TextBlock Text="{DynamicResource S.Performance}"/>
+            </StackPanel>
+          </Button>
+          <Button Name="NavSettings" Classes="nav" Tag="Settings" AutomationProperties.Name="{DynamicResource S.Settings}" Click="Navigate">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Path Width="18" Height="18" Stretch="Uniform" Data="M2 5 H9 M13 5 H18 M2 14 H5 M9 14 H18 M9 2 H13 V8 H9 Z M5 11 H9 V17 H5 Z" Stroke="{DynamicResource Brush.Text}" StrokeThickness="1.5"/>
+              <TextBlock Text="{DynamicResource S.Settings}"/>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <ComboBox Name="CompactNav" IsVisible="False" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource S.Nav}" SelectionChanged="CompactNavigate"/>
+      </StackPanel>
+    </Border>
+    <Border Name="Header" Grid.Column="1" Padding="20,12">
+      <StackPanel>
+        <TextBlock Name="PageHeading" Classes="h1"/>
+        <TextBlock Name="Feedback" Classes="muted" AutomationProperties.LiveSetting="Polite" IsVisible="False"/>
+      </StackPanel>
+    </Border>
+    <Grid Name="Pages" Grid.Column="1" Grid.Row="1" Margin="16,0,16,16">
+      <ScrollViewer Name="OverviewPage" IsVisible="False">
+        <StackPanel Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
+          <Border Classes="panel">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="h2" Text="{DynamicResource S.HomeTitle}"/>
+              <TextBlock Classes="muted" Text="{DynamicResource S.HomeLead}"/>
+              <Button Classes="primary" Content="{DynamicResource S.OpenNote}" Click="OpenNote"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="panel">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="h2" Text="{DynamicResource S.VideoTitle}"/>
+              <TextBlock Classes="muted" Text="{DynamicResource S.VideoHint}"/>
+              <Button Content="{DynamicResource S.AddVideo}" Click="SelectVideo"/>
+              <TextBlock Text="{Binding VideoName}" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="panel">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="h2" Text="{DynamicResource S.Recent}"/>
+              <TextBlock Name="EmptyRecent" Classes="muted" Text="{DynamicResource S.NoRecent}"/>
+              <ListBox Name="RecentList" MaxHeight="240" ItemsSource="{Binding Recent}" SelectionChanged="OpenRecent" AutomationProperties.Name="{DynamicResource S.Recent}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="data:StudyNote">
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+      <Grid Name="TasksPage" IsVisible="False" RowDefinitions="Auto,Auto,Auto,*,Auto">
+        <TextBlock Classes="muted" Text="{DynamicResource S.TaskIntro}"/>
+        <WrapPanel Grid.Row="1">
+          <TextBox Name="TaskInput" Width="180" MaxLength="128" Text="{Binding TaskId}" PlaceholderText="{DynamicResource S.TaskId}" AutomationProperties.Name="{DynamicResource S.TaskId}"/>
+          <Button Name="RefreshTask" Tag="task.get" Classes="primary" Content="{DynamicResource S.Refresh}" Click="TaskAction"/>
+        </WrapPanel>
+        <TextBlock Grid.Row="2" Name="TaskMessage" Classes="muted" AutomationProperties.LiveSetting="Polite"/>
+        <ListBox Name="TaskList" Grid.Row="3" Margin="0,8" ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask}" AutomationProperties.Name="{DynamicResource S.Tasks}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="data:CoreTask">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="{Binding Id}"/>
+                <views:TaskStateLabel State="{Binding State}"/>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Grid.Row="4" Spacing="8">
+          <ProgressBar Name="TaskProgressBar" AutomationProperties.Name="{DynamicResource S.Stage}"/>
+          <TextBlock Name="TaskDetails" TextWrapping="Wrap"/>
+          <WrapPanel>
+            <Button Name="PauseTask" Tag="task.pause" Content="{DynamicResource S.Pause}" Click="TaskAction"/>
+            <Button Name="ResumeTask" Tag="task.resume" Content="{DynamicResource S.Resume}" Click="TaskAction"/>
+            <Button Name="CancelTask" Classes="danger" Content="{DynamicResource S.Cancel}" Click="AskCancel"/>
+            <Button Name="ConfirmCancelTask" Tag="task.cancel" IsVisible="False" Classes="danger" Content="{DynamicResource S.ConfirmCancel}" Click="TaskAction"/>
+            <Button Name="KeepTaskButton" IsVisible="False" Content="{DynamicResource S.KeepTask}" Click="KeepTask"/>
+          </WrapPanel>
+        </StackPanel>
+      </Grid>
+      <views:LibraryView Name="LibraryPage" IsVisible="False"/>
+      <ScrollViewer Name="PerformancePage" IsVisible="False">
+        <StackPanel Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
+          <Border Classes="panel">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="muted" Text="{DynamicResource S.PerfLead}"/>
+              <TextBlock Classes="h2" Text="{DynamicResource S.Measured}"/>
+              <TextBlock FontSize="24" Text="{Binding WorkingSetMiB, StringFormat='{}{0} MiB'}"/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Classes="muted" Text="{DynamicResource S.SampleTime}"/>
+                <TextBlock Text="{Binding SampledAt}"/>
+              </StackPanel>
+              <Button Content="{DynamicResource S.Sample}" Click="Sample"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="panel">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="h2" Text="{DynamicResource S.CoreMetrics}"/>
+              <TextBlock Classes="muted" Text="{DynamicResource S.Unavailable}"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+      <ScrollViewer Name="SettingsPage" IsVisible="False">
+        <StackPanel Spacing="16" MaxWidth="900" HorizontalAlignment="Stretch">
+          <Border Classes="panel">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="h2" Text="{DynamicResource S.Appearance}"/>
+              <TextBlock Classes="muted" Text="{DynamicResource S.Theme}"/>
+              <ComboBox Name="ThemePicker" AutomationProperties.Name="{DynamicResource S.Theme}" SelectionChanged="ThemeChanged">
+                <ComboBoxItem Content="{DynamicResource S.System}"/>
+                <ComboBoxItem Content="{DynamicResource S.Light}"/>
+                <ComboBoxItem Content="{DynamicResource S.Dark}"/>
+              </ComboBox>
+              <TextBlock Classes="muted" Text="{DynamicResource S.Language}"/>
+              <ComboBox Name="LanguagePicker" AutomationProperties.Name="{DynamicResource S.Language}" SelectionChanged="LanguageChanged">
+                <ComboBoxItem Content="简体中文"/>
+                <ComboBoxItem Content="English"/>
+              </ComboBox>
+              <CheckBox Name="LargeControls" Content="{DynamicResource S.Large}" IsCheckedChanged="SizeSettingChanged"/>
+              <TextBlock Classes="muted" Text="{DynamicResource S.Session}"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="panel">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="h2" Text="{DynamicResource S.CoreConfig}"/>
+              <TextBlock Classes="muted" Text="{DynamicResource S.CoreConfigHint}"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>
