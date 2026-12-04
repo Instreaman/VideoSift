@@ -30,7 +30,10 @@ def copy_notices(src, dest):
         if (
             any(word in name for word in ("license", "licence", "copying", "copyright", "notice"))
             and f.is_file()
-            and f.suffix.lower() in {"", ".md", ".txt", ".html"}
+            and (
+                name.startswith(("license", "licence", "copying"))
+                or f.suffix.lower() in {"", ".md", ".txt", ".html"}
+            )
         ):
             target = dest / f.relative_to(src)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -75,6 +78,8 @@ def rust(dest):
             files.append(target.name)
         if not (p["license"] or files):
             raise ValueError(f"Missing Rust license for {p['name']}")
+        if not files and p["name"] not in {"vsimd", "uuid-simd"}:
+            raise ValueError(f"Add upstream license texts for {p['name']}")
         records.append(
             {"name": p["name"], "version": p["version"], "license": p["license"], "files": files}
         )
@@ -94,7 +99,6 @@ def nuget(desktop, dest):
         for group in lock["dependencies"].values()
         for name, p in group.items()
     }
-    hashes[RUNTIME, RUNTIME_VERSION] = RUNTIME_HASH
     deps = json.loads((desktop / "VideoSift.Desktop.deps.json").read_bytes())["libraries"]
     records = []
     for identity, lib in deps.items():
@@ -104,7 +108,14 @@ def nuget(desktop, dest):
         src = next(p / name / version for p in cache if (p / name / version).is_dir())
         with next(src.glob("*.nupkg")).open("rb") as package:
             digest = base64.b64encode(hashlib.file_digest(package, "sha512").digest()).decode()
-        if digest != hashes[name, version]:
+        # NuGet's lock hashes exclude the repository signature. Its archive
+        # sidecar covers the signed .nupkg bytes. The SDK runtime pack is pinned separately.
+        if name == RUNTIME:
+            matches_lock = version == RUNTIME_VERSION and digest == RUNTIME_HASH
+        else:
+            normalized = json.loads((src / ".nupkg.metadata").read_bytes())["contentHash"]
+            matches_lock = normalized == hashes[name, version]
+        if not matches_lock or digest != next(src.glob("*.nupkg.sha512")).read_text().strip():
             raise ValueError(f"Unexpected NuGet package bytes: {identity}")
         meta = ET.parse(next(src.glob("*.nuspec"))).find("{*}metadata")
         license_node = meta.find("{*}license")
