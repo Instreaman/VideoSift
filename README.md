@@ -60,9 +60,13 @@ Present in this repository:
 
 See [SQLite task storage](docs/STORAGE.md), [process supervision](docs/PROCESS_SUPERVISION.md), [bounded Mock scheduling](docs/SCHEDULER.md), [task state rules](docs/TASK_STATE.md) and [Rust checks](CONTRIBUTING.md).
 
-Planned work includes a subtitle-first transcript pipeline with local speech recognition,
-integrating keyframes with OCR, Fast/Standard/Deep processing, isolated real Codex CLI
-summaries, integrated transcript search, a desktop core service and measured acceleration.
+The Phase 07 Rust service processes authorized local media and lets the desktop query,
+pause, cancel and resume durable tasks. Fast uses subtitles or local speech recognition.
+Standard adds keyframe OCR. Deep samples more frames and uses a second OCR scale.
+All three export timestamped evidence with the offline Mock Provider.
+[Run the integrated pipeline](docs/SYSTEM_INTEGRATION.md)
+
+Planned work includes isolated real Codex CLI summaries, integrated transcript search and measured acceleration.
 
 ## Validate Phase 0
 

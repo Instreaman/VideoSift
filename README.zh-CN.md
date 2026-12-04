@@ -44,8 +44,9 @@ Phase 06 提供 .NET 10/Avalonia 原生桌面端和五个页面。可以打开 R
 
 Rust core 已提供分阶段缓存和[中文子串检索对照实验](docs/CACHE_SEARCH.md)。
 
-后续计划包括字幕优先并可回退到本地语音识别的转写流程、关键帧与文字识别的整合、
-Fast/Standard/Deep 模式、经过隔离验证的真实 Codex CLI 总结、转写文本检索接入、桌面核心服务及基于实测的加速。
+Phase 07 的 Rust 服务处理授权的本地媒体。桌面端可查询、暂停、取消和恢复持久化任务。Fast 优先使用字幕，缺字幕时运行本地语音识别；Standard 增加关键帧 OCR；Deep 提高采样上限并以第二种尺度识别画面。三种模式均可用离线 Mock Provider 导出带时码的证据。[系统集成运行说明](docs/SYSTEM_INTEGRATION.md)
+
+后续计划包括经过隔离验证的真实 Codex CLI 总结、转写文本检索接入及基于实测的加速。
 
 已提供 Rust core 库的任务状态转换、状态字段序列化、[有界 Mock 调度](docs/SCHEDULER.md)和[进程监管](docs/PROCESS_SUPERVISION.md)。规则和边界见
 [任务状态机](docs/TASK_STATE.md)和 [SQLite 任务存储](docs/STORAGE.md)，构建检查见 [开发说明](CONTRIBUTING.md)。

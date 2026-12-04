@@ -3,6 +3,7 @@
 pub mod cache;
 mod knowledge;
 mod migrations;
+mod pipeline;
 mod publication;
 
 use std::fs::File;
@@ -341,36 +342,47 @@ impl TaskStore {
         checkpoint: Option<&str>,
         content: Option<&[u8]>,
     ) -> Result<(), StorageError> {
-        let digest = content.map(|bytes| blake3::hash(bytes).to_hex().to_string());
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let next = execution_state(&tx, ticket)?.transition(event)?;
-        if let (Some(bytes), Some(digest)) = (content, &digest) {
-            let inserted = tx.execute(
-                "INSERT INTO task_result(digest, content) VALUES (?1, ?2)
-                 ON CONFLICT(digest) DO NOTHING",
-                params![digest, bytes],
-            )?;
-            if inserted == 0 {
-                let identical: bool = tx.query_row(
-                    "SELECT content = ?2 FROM task_result WHERE digest = ?1",
-                    params![digest, bytes],
-                    |r| r.get(0),
-                )?;
-                if !identical {
-                    return Err(StorageError::ResultIntegrity);
-                }
-            }
-        }
-        tx.execute(
-            "UPDATE processing_task SET state = ?1, execution = NULL,
-            checkpoint = coalesce(?2, checkpoint), output_ref = ?3 WHERE id = ?4",
-            params![next, checkpoint, digest, ticket.task],
-        )?;
+        settle_in(&tx, ticket, event, checkpoint, content)?;
         tx.commit()?;
         Ok(())
     }
+}
+
+fn settle_in(
+    tx: &Connection,
+    ticket: &ExecutionTicket,
+    event: TaskEvent,
+    checkpoint: Option<&str>,
+    content: Option<&[u8]>,
+) -> Result<(), StorageError> {
+    let digest = content.map(|bytes| blake3::hash(bytes).to_hex().to_string());
+    let next = execution_state(tx, ticket)?.transition(event)?;
+    if let (Some(bytes), Some(digest)) = (content, &digest) {
+        let inserted = tx.execute(
+            "INSERT INTO task_result(digest, content) VALUES (?1, ?2)
+                 ON CONFLICT(digest) DO NOTHING",
+            params![digest, bytes],
+        )?;
+        if inserted == 0 {
+            let identical: bool = tx.query_row(
+                "SELECT content = ?2 FROM task_result WHERE digest = ?1",
+                params![digest, bytes],
+                |r| r.get(0),
+            )?;
+            if !identical {
+                return Err(StorageError::ResultIntegrity);
+            }
+        }
+    }
+    tx.execute(
+        "UPDATE processing_task SET state = ?1, execution = NULL,
+            checkpoint = coalesce(?2, checkpoint), output_ref = ?3 WHERE id = ?4",
+        params![next, checkpoint, digest, ticket.task],
+    )?;
+    Ok(())
 }
 
 fn dispatch_in(connection: &Connection, task: i64) -> Result<ExecutionTicket, StorageError> {

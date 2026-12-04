@@ -106,27 +106,8 @@ impl MediaTools {
         if size == 0 || size > max || size % 2 != 0 {
             return Err(MediaError::OutputLimit);
         }
-        let embedded = if let Some(track) = info.first_subtitle {
-            let mut args = ffmpeg_input(media, "error", Decoder::Cpu);
-            args.extend(strings([
-                "-map",
-                &format!("0:{track}"),
-                "-c:s",
-                "webvtt",
-                "-f",
-                "webvtt",
-                "pipe:1",
-            ]));
-            runner::capture_input(
-                &self.ffmpeg,
-                args,
-                1024 * 1024,
-                None,
-                Duration::from_secs(180),
-                &[],
-            )
-            .await?
-            .stdout
+        let embedded = if let Some(&track) = info.subtitles.first() {
+            self.subtitle_bytes(media, track, None).await?
         } else {
             Vec::new()
         };

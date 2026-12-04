@@ -1,5 +1,5 @@
 //! Source-bound illustrated export. The ordinary provider document stays independently verifiable.
-mod captions;
+pub(crate) mod captions;
 mod composition;
 mod excerpt;
 mod figures;

@@ -48,6 +48,12 @@ const MIGRATIONS: &[&str] = &[
         error BLOB
      ) STRICT;
      CREATE TABLE suspended_provider (provider TEXT PRIMARY KEY) STRICT;",
+    "CREATE TABLE pipeline_task (
+        task_id INTEGER PRIMARY KEY REFERENCES processing_task(id),
+        source BLOB NOT NULL, video_id TEXT NOT NULL, mode TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 100),
+        error BLOB
+     ) STRICT;",
 ];
 
 fn checked_version(connection: &Connection, application_id: i32) -> Result<i32, StorageError> {

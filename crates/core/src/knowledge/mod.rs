@@ -32,7 +32,7 @@ pub enum KnowledgeError {
     WrongProvider,
 }
 
-fn checked_document(bytes: &[u8], request: &Value) -> Result<Value, ProviderFailure> {
+pub(crate) fn checked_document(bytes: &[u8], request: &Value) -> Result<Value, ProviderFailure> {
     if bytes.len() > MAX_REPLY_BYTES {
         return Err(ProviderFailure::InvalidOutput);
     }

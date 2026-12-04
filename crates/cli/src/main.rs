@@ -1,4 +1,5 @@
 mod knowledge;
+mod pipeline;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -25,6 +26,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Enqueue local extraction jobs or start the desktop core service.
+    Pipeline {
+        #[command(subcommand)]
+        command: pipeline::Command,
+    },
     /// Generate or inspect structured knowledge from a shared Transcript.
     Knowledge {
         #[command(subcommand)]
@@ -193,11 +199,14 @@ fn report_cache_result(task: i64, stage: &str, result: StageResult) -> bool {
 }
 
 fn execute(cli: Cli, id: &mut Option<i64>) -> Result<u8, Failure> {
+    if let Command::Pipeline { command } = cli.command {
+        return pipeline::run(&cli.data_dir, command, id);
+    }
     if let Command::Knowledge { command } = cli.command {
         return knowledge::run(&cli.data_dir, command, id);
     }
     *id = match &cli.command {
-        Command::Knowledge { .. } => unreachable!(),
+        Command::Knowledge { .. } | Command::Pipeline { .. } => unreachable!(),
         Command::Run { .. } => None,
         Command::Status { task_id }
         | Command::Result { task_id }
@@ -214,7 +223,7 @@ fn execute(cli: Cli, id: &mut Option<i64>) -> Result<u8, Failure> {
         );
     }
     let (task, interactive) = match cli.command {
-        Command::Knowledge { .. } => unreachable!(),
+        Command::Knowledge { .. } | Command::Pipeline { .. } => unreachable!(),
         Command::Run { interactive } => (store.submit()?, interactive),
         Command::Resume {
             task_id,

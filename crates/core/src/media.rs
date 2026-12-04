@@ -3,7 +3,7 @@
 mod continuity;
 mod frames;
 pub(crate) mod observations;
-mod runner;
+pub(crate) mod runner;
 #[path = "media/reader_visual.rs"]
 pub mod visual;
 
@@ -199,7 +199,7 @@ pub struct MediaStream {
 #[derive(Debug, Clone)]
 pub struct MediaInfo {
     pub(crate) observation_duration_ms: Option<u64>,
-    first_subtitle: Option<u32>,
+    subtitles: Vec<u32>,
     pub duration_ms: Option<u64>,
     pub streams: Vec<MediaStream>,
     source_id: blake3::Hash,
@@ -291,6 +291,50 @@ pub enum Decoder {
 }
 
 impl MediaTools {
+    pub(crate) async fn subtitle_bytes(
+        &self,
+        media: &StagedMedia,
+        track: u32,
+        cancel: Option<watch::Receiver<bool>>,
+    ) -> Result<Vec<u8>, MediaError> {
+        let mut args = ffmpeg_input(media, "error", Decoder::Cpu);
+        args.extend(strings([
+            "-map",
+            &format!("0:{track}"),
+            "-c:s",
+            "webvtt",
+            "-f",
+            "webvtt",
+            "pipe:1",
+        ]));
+        Ok(runner::capture_input(
+            &self.ffmpeg,
+            args,
+            1024 * 1024,
+            cancel,
+            Duration::from_secs(180),
+            &[],
+        )
+        .await?
+        .stdout)
+    }
+
+    pub(crate) async fn subtitles(
+        &self,
+        media: &StagedMedia,
+        info: &MediaInfo,
+        cancel: watch::Receiver<bool>,
+    ) -> Result<Option<Vec<u8>>, MediaError> {
+        match info.subtitles.as_slice() {
+            [] => Ok(None),
+            [track] => self
+                .subtitle_bytes(media, *track, Some(cancel))
+                .await
+                .map(Some),
+            _ => Err(MediaError::SelectStream),
+        }
+    }
+
     pub fn new(ffmpeg: PathBuf, ffprobe: PathBuf) -> Result<Self, MediaError> {
         if !ffmpeg.is_absolute() || !ffprobe.is_absolute() {
             return Err(ProcessError::InvalidProgram.into());
@@ -577,7 +621,7 @@ fn parse_probe(raw: &[u8], source_id: blake3::Hash) -> Result<MediaInfo, MediaEr
         })
         .transpose()?;
     let mut streams = Vec::new();
-    let mut first_subtitle = None;
+    let mut subtitles = Vec::new();
     let mut indexes = HashSet::new();
     for stream in data.streams {
         if !indexes.insert(stream.index) {
@@ -585,7 +629,7 @@ fn parse_probe(raw: &[u8], source_id: blake3::Hash) -> Result<MediaInfo, MediaEr
         }
         let kind = match stream.codec_type.as_deref() {
             Some("subtitle") => {
-                first_subtitle.get_or_insert(stream.index);
+                subtitles.push(stream.index);
                 continue;
             }
             Some("audio") => StreamKind::Audio,
@@ -612,7 +656,7 @@ fn parse_probe(raw: &[u8], source_id: blake3::Hash) -> Result<MediaInfo, MediaEr
     }
     Ok(MediaInfo {
         observation_duration_ms: duration_ms.map(|n| n.floor() as u64),
-        first_subtitle,
+        subtitles,
         duration_ms: duration_ms.map(|n| n.ceil() as u64),
         streams,
         source_id,

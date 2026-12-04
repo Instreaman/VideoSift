@@ -5,6 +5,8 @@ mod contracts;
 pub mod knowledge;
 pub mod local_file;
 pub mod media;
+pub mod pipeline;
+pub mod service;
 pub mod task;
 pub mod worker;
 

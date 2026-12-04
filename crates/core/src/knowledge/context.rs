@@ -23,6 +23,11 @@ impl Context {
         if !crate::contracts::valid_transcript(&value) {
             return Err(KnowledgeError::InvalidTranscript);
         }
+        Self::from_evidence(&value)
+    }
+
+    // Pipeline callers validate the Transcript before attaching source-bound frame observations.
+    pub(crate) fn from_evidence(value: &Value) -> Result<Self, KnowledgeError> {
         let segments = value["segments"].as_array().expect("validated array");
         if segments.is_empty() {
             return Err(KnowledgeError::InvalidTranscript);
