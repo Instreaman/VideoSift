@@ -1,6 +1,7 @@
 # Invoked in a fresh, non-administrator Windows profile with outbound traffic blocked.
 param([Parameter(Mandatory)][string]$Kit,[Parameter(Mandatory)][string]$Log,[Parameter(Mandatory)][ipaddress]$ControlAddress)
 $ErrorActionPreference = 'Stop'
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Start-Transcript -LiteralPath $Log
 function Assert($condition, [string]$message) {
