@@ -231,6 +231,35 @@ def verify(options, base):
     )
     print("Embedded subtitles selected before audio")
 
+    changing = base / "six-frames.mkv"
+    checked(
+        [
+            options.ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x180:rate=2:duration=3",
+            "-threads",
+            "1",
+            "-c:v",
+            "ffv1",
+            changing,
+        ]
+    )
+    marker = base / "observe-batches"
+    marker.touch()
+    visual = enqueue("standard", source=changing)
+    checked([*cli, "pipeline", "run", visual, *runtime])
+    marker.unlink()
+    assert (base / "batches").read_text(encoding="ascii").splitlines() == ["4", "2"]
+    spans = json.loads(checked([*cli, "knowledge", "evidence", visual]))["evidence"]
+    assert [(s["start_ms"], s["end_ms"]) for s in spans if s["origin"] == "ocr"] == [
+        (start, start + 1) for start in range(0, 3000, 500)
+    ]
+    print("Two bounded OCR batches retained six original frame timestamps")
+
     # The controlled Worker reports 0..500 ms relative to each 60-second audio chunk.
     long_audio = base / "two-chunks.wav"
     checked(

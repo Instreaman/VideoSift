@@ -13,6 +13,17 @@ pub(crate) struct ToolOutput {
     pub stderr: Vec<u8>,
 }
 
+pub(crate) enum OutputDeadline {
+    Total(Duration),
+    Records { per_record: Duration, count: u32 },
+}
+
+impl From<Duration> for OutputDeadline {
+    fn from(value: Duration) -> Self {
+        Self::Total(value)
+    }
+}
+
 async fn cancellation(signal: &mut Option<watch::Receiver<bool>>) {
     if let Some(signal) = signal
         && signal.wait_for(|cancel| *cancel).await.is_ok()
@@ -46,7 +57,7 @@ pub(crate) async fn capture_input(
     args: Vec<OsString>,
     limit: usize,
     cancel: Option<watch::Receiver<bool>>,
-    run_timeout: Duration,
+    run_timeout: impl Into<OutputDeadline>,
     request: &[u8],
 ) -> Result<ToolOutput, MediaError> {
     capture_bounded(
@@ -67,10 +78,15 @@ pub(super) async fn capture_bounded(
     limit: usize,
     stderr_limit: usize,
     mut cancel: Option<watch::Receiver<bool>>,
-    run_timeout: Duration,
+    run_timeout: impl Into<OutputDeadline>,
     request: &[u8],
 ) -> Result<ToolOutput, MediaError> {
     use crate::process::ProcessSpec;
+    let deadline = run_timeout.into();
+    let (run_timeout, interval) = match deadline {
+        OutputDeadline::Total(t) => (t, t),
+        OutputDeadline::Records { per_record, count } => (per_record * count, per_record),
+    };
 
     if cancel.as_ref().is_some_and(|signal| *signal.borrow()) {
         return Err(MediaError::Cancelled);
@@ -100,7 +116,21 @@ pub(super) async fn capture_bounded(
             supervisor.try_send_input(execution, request)?;
         }
         supervisor.close_input(execution)?;
-        while let Some(chunk) = supervisor.recv_output(execution).await? {
+        let mut until = tokio::time::Instant::now() + interval;
+        while let Some(chunk) = match deadline {
+            OutputDeadline::Total(_) => supervisor.recv_output(execution).await?,
+            OutputDeadline::Records { .. } => {
+                tokio::time::timeout_at(until, supervisor.recv_output(execution))
+                    .await
+                    .map_err(|_| MediaError::Timeout)??
+            }
+        } {
+            if matches!(deadline, OutputDeadline::Records { .. })
+                && chunk.stream == Stream::Stdout
+                && chunk.bytes.contains(&b'\n')
+            {
+                until = tokio::time::Instant::now() + interval;
+            }
             let (destination, bound) = match chunk.stream {
                 Stream::Stdout => (&mut output.stdout, limit),
                 Stream::Stderr => (&mut output.stderr, stderr_limit),
@@ -170,6 +200,14 @@ mod tests {
             capture(&python(), args, 89_999, None).await,
             Err(MediaError::OutputLimit)
         ));
+    }
+
+    #[tokio::test]
+    async fn partial_ocr_record_does_not_extend_its_deadline() {
+        let result = capture_input(&python(),
+            script("import sys,time; print('[0,[]]',flush=True); sys.stdout.write('[1,'); sys.stdout.flush(); time.sleep(2); print('[]]')"),
+            1024, None, OutputDeadline::Records { per_record: Duration::from_secs(1), count: 4 }, &[]).await;
+        assert!(matches!(result, Err(MediaError::Timeout)));
     }
 
     #[tokio::test]

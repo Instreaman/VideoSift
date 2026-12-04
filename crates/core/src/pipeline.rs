@@ -297,15 +297,19 @@ impl Run<'_> {
                     )
                     .await
                     .map_err(|_| StepError::Invalid("media", "Keyframe extraction failed"))?;
-                self.boundary("ocr")?;
                 let allowance = (budget / samples + u64::from(i < budget % samples)) as usize;
                 let count = allowance.min(frames.len());
-                for n in 0..count {
-                    let frame = &frames[n * (frames.len() - 1) / (count - 1).max(1)];
-                    let lines = ocr(self.tools, frame, mode, self.cancel.clone()).await?;
-                    for (index, text) in lines.into_iter().enumerate() {
-                        spans.push(json!({"evidence_id":format!("{}_{}",frame.evidence_id,index),"start_ms":frame.timestamp_ms,
+                let selected: Vec<_> = (0..count)
+                    .map(|n| &frames[n * (frames.len() - 1) / (count - 1).max(1)])
+                    .collect();
+                for batch in selected.chunks(4) {
+                    self.boundary("ocr")?;
+                    let results = ocr(self.tools, batch, mode, self.cancel.clone()).await?;
+                    for (frame, lines) in batch.iter().zip(results) {
+                        for (index, text) in lines.into_iter().enumerate() {
+                            spans.push(json!({"evidence_id":format!("{}_{}",frame.evidence_id,index),"start_ms":frame.timestamp_ms,
                             "end_ms":(frame.timestamp_ms+1).min(duration),"origin":"ocr","confidence":null,"text":text}));
+                        }
                     }
                 }
             }
@@ -333,36 +337,61 @@ impl Run<'_> {
 
 async fn ocr(
     tools: &Tools,
-    frame: &crate::media::Frame,
+    frames: &[&crate::media::Frame],
     mode: Mode,
     cancel: watch::Receiver<bool>,
-) -> Result<Vec<String>, StepError> {
+) -> Result<Vec<Vec<String>>, StepError> {
     let dir = tempfile::tempdir_in(&tools.scratch).map_err(StorageError::from)?;
-    let path = dir.path().join("frame.rgb");
-    std::fs::write(&path, &frame.rgb).map_err(StorageError::from)?;
-    let args = vec![
+    let mut args = vec![
         "-I".into(),
         tools.worker.join("pipeline_ocr.py").into(),
+        "--batch".into(),
         tools.models.as_os_str().into(),
-        path.into(),
         mode.name().into(),
     ];
+    for (index, frame) in frames.iter().enumerate() {
+        let path = dir.path().join(format!("{index}.rgb"));
+        std::fs::write(&path, &frame.rgb).map_err(StorageError::from)?;
+        args.push(path.into());
+    }
     let output = crate::media::runner::capture_input(
         &tools.python,
         args,
-        16 * 1024,
+        (16 * 1024 + 32) * frames.len(),
         Some(cancel),
-        std::time::Duration::from_secs(60),
+        crate::media::runner::OutputDeadline::Records {
+            per_record: std::time::Duration::from_secs(60),
+            count: frames.len() as u32,
+        },
         &[],
     )
     .await
     .map_err(|_| StepError::Invalid("inference", "OCR worker failed"))?;
-    let lines: Vec<String> = serde_json::from_slice(&output.stdout)
-        .map_err(|_| StepError::Invalid("inference", "Invalid OCR response"))?;
-    if lines.len() > 32 || lines.iter().any(|s| s.trim().is_empty() || s.len() > 2048) {
-        return Err(StepError::Invalid("inference", "Invalid OCR text"));
+    decode_ocr(&output.stdout, frames.len())
+}
+
+fn decode_ocr(bytes: &[u8], count: usize) -> Result<Vec<Vec<String>>, StepError> {
+    let invalid = || StepError::Invalid("inference", "Invalid OCR frame response");
+    let body = bytes.strip_suffix(b"\n").ok_or_else(invalid)?;
+    let mut results = Vec::with_capacity(count);
+    for row in body.split(|b| *b == b'\n') {
+        if results.len() == count || row.len() > 16 * 1024 + 32 {
+            return Err(invalid());
+        }
+        let (index, lines): (usize, Vec<String>) =
+            serde_json::from_slice(row).map_err(|_| invalid())?;
+        if index != results.len()
+            || lines.len() > 32
+            || lines.iter().any(|s| s.trim().is_empty() || s.len() > 2048)
+        {
+            return Err(invalid());
+        }
+        results.push(lines);
     }
-    Ok(lines)
+    if results.len() != count {
+        return Err(invalid());
+    }
+    Ok(results)
 }
 
 /// Run one durable job. Every attempt revalidates the original content before publication.
@@ -388,4 +417,27 @@ pub async fn execute(
         }
     }
     Ok(db.task(id)?.state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_ocr;
+
+    #[test]
+    fn ocr_results_preserve_empty_frames_and_require_exact_source_order() {
+        let output = b"[0,[]]\n[1,[\"second\"]]\n";
+        assert_eq!(
+            decode_ocr(output, 2).unwrap(),
+            [Vec::<String>::new(), vec!["second".into()]]
+        );
+        for invalid in [
+            b"[0,[]]\n".as_slice(),
+            b"[1,[]]\n[0,[]]\n",
+            b"[0,[]]\n[0,[]]\n",
+            b"[0,[]]\n[1,[]]",
+            b"[0,[]]\n[1,[]]\n[2,[]]\n",
+        ] {
+            assert!(decode_ocr(invalid, 2).is_err());
+        }
+    }
 }

@@ -3,11 +3,31 @@ import runpy
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 CPU = Path(__file__).resolve().parents[1] / "cpu_inference.py"
 ModelFile = runpy.run_path(str(CPU))["ModelFile"]
+
+
+def test_pipeline_frames_share_one_engine_and_emit_ordered_records(
+    tmp_path, monkeypatch, capsysbinary
+):
+    entry = runpy.run_path(str(CPU.with_name("pipeline_ocr.py")))["main"]
+    factory = Mock()
+    monkeypatch.setattr(runpy, "run_path", lambda _: {"CpuInference": factory})
+    observed = []
+
+    def recognize(engine, file, mode):
+        observed.append((engine, file.name, mode))
+        return b"[]" if file.name == "first" else b'["board"]'
+
+    monkeypatch.setitem(entry.__globals__, "recognize", recognize)
+    entry(["--batch", str(tmp_path), "deep", "first", "second"])
+    factory.assert_called_once_with(tmp_path)
+    assert observed == [(factory.return_value, name, "deep") for name in ("first", "second")]
+    assert capsysbinary.readouterr().out == b'[0,[]]\n[1,["board"]]\n'
 
 
 def test_model_identity_rejects_same_size_substitute(tmp_path):

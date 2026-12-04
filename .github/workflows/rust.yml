@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      measure_desktop_idle:
+        description: Measure release desktop and core memory on the Windows runner
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -82,6 +87,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $cli = if ($IsWindows) { 'target/debug/videosift.exe' } else { 'target/debug/videosift' }
           uv run --project worker --locked python scripts/test_pipeline.py --cli (Resolve-Path $cli) --ffmpeg $env:VIDEOSIFT_FFMPEG --ffprobe $env:VIDEOSIFT_FFPROBE --dotnet (Get-Command dotnet).Source
+      - name: Measure idle release processes
+        if: runner.os == 'Windows' && inputs.measure_desktop_idle
+        shell: pwsh
+        run: |
+          cargo build --release --locked -p videosift-cli
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/measure_desktop_idle.ps1 -Core target/release/videosift.exe -Desktop desktop/VideoSift.Desktop/bin/Release/net10.0/VideoSift.Desktop.exe
   macos-smoke:
     name: Rust core smoke (macOS)
     runs-on: macos-latest
