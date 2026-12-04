@@ -38,7 +38,7 @@ $config = Join-Path $env:LOCALAPPDATA 'VideoSift/settings.v2.json'
 | 对象 | 处理方式 |
 | --- | --- |
 | VideoSift 项目代码 | 随包附 Apache-2.0 文本。Rust 标准库单列上游版权及许可目录。具体 crate 以锁定版本的许可声明和原文为准，包括 ring 和多许可 crate；捆绑的 SQLite 另有[公共领域声明](https://www.sqlite.org/copyright.html)。 |
-| 自包含 .NET 运行时 | 锁定 win-x64 10.0.15，附 MIT 许可与运行时 THIRD-PARTY-NOTICES。自包含安装的运行时安全更新需要重新构建和测试候选包。 |
+| 自包含 .NET 运行时与原生 CRT | 锁定 win-x64 10.0.15，附 MIT 许可与运行时 THIRD-PARTY-NOTICES。Rust CLI 的 Windows 候选使用静态 C 运行时，构建检查最终 EXE 的导入表，避免依赖开发机预装的 MSVC 运行库。正式分发前复核构建工具许可及[微软再分发条款](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170)。自包含运行时安全更新需要重新构建和测试。 |
 | 桌面和原生库 | Avalonia、CommunityToolkit、JsonSchema.Net 等声明 MIT；Markdig 为 BSD-2-Clause。保留 Avalonia 上游 NOTICE、ANGLE 自有声明及 SkiaSharp、HarfBuzzSharp Windows 原生包附带的第三方声明。 |
 | Inno Setup | 使用未修改的编译器，保留安装引擎版权与站点标记。构建工具只在构建机安装。[Inno Setup 许可](https://jrsoftware.org/files/is/license.txt) |
 | 外部依赖 | 不分发 CPython、第三方 Python wheels、FFmpeg 或模型。FFmpeg 的许可取决于实际构建参数；SenseVoiceSmall INT8 与词表的商业再分发仍须单独确认。[FFmpeg 许可](https://ffmpeg.org/legal.html) · [权重与词表核查](ASR_PREFLIGHT.md) |

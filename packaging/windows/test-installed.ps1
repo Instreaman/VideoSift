@@ -29,13 +29,21 @@ try {
         Assert (-not $probe.Connected) 'Standard user unexpectedly reached the runner control endpoint'
     } finally { $probe.Dispose() }
     Write-Output 'Confirmed outbound connection blocked for the standard user'
+    # A secondary logon has a profile hive but Explorer has never initialized
+    # its shell folders. Resolve/create them as the test user, before Setup runs.
+    $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData','Create')
+    $env:APPDATA = [Environment]::GetFolderPath('ApplicationData','Create')
+    $programs = [Environment]::GetFolderPath('Programs','Create')
+    Assert ($env:LOCALAPPDATA -and $env:APPDATA -and $programs) 'Standard-user shell folders could not be initialized'
+    $env:TEMP = [IO.Directory]::CreateDirectory((Join-Path $env:LOCALAPPDATA 'Temp')).FullName
+    $env:TMP = $env:TEMP
     $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
     Assert (-not (Get-Command python,ffmpeg,dotnet -ErrorAction SilentlyContinue)) 'Development tools unexpectedly available'
     $env:DOTNET_ROOT = Join-Path $env:TEMP 'unavailable-dotnet'
     $root = Join-Path $env:LOCALAPPDATA 'Programs\VideoSift'
     $prefs = Join-Path $env:LOCALAPPDATA 'VideoSift'
     $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\VideoSift.Desktop_is1'
-    $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'VideoSift\VideoSift.lnk'
+    $shortcut = Join-Path $programs 'VideoSift\VideoSift.lnk'
     $userPath = [Environment]::GetEnvironmentVariable('PATH','User')
     Assert (-not ((Test-Path $root) -or (Test-Path $prefs) -or (Test-Path $key))) 'Profile has existing installation'
     $v1 = Join-Path $prefs 'settings.v1.json'
@@ -110,5 +118,6 @@ try {
     Write-Output 'PASS: standard token, install, rejected future config, upgrade, idempotence, offline Mock and existing result, bundled desktop runtime, uninstall, offline rollback.'
 } catch {
     Write-Output $_.Exception.Message
+    Write-Output $_.InvocationInfo.PositionMessage
     exit 1
 } finally { Stop-Transcript }

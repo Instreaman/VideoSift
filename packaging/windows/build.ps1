@@ -17,12 +17,23 @@ $stage = [IO.Directory]::CreateDirectory((Join-Path $outDir 'payload')).FullName
 $desktop = Join-Path $stage 'desktop'
 $project = 'desktop/VideoSift.Desktop/VideoSift.Desktop.csproj'
 $lock = (Resolve-Path 'packaging/windows/packages.win-x64.lock.json').Path
-$messages = cargo build --release --locked -p videosift-cli --message-format=json-render-diagnostics
+$savedFlags = $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS
+try {
+    $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
+    $messages = cargo build --release --locked --target x86_64-pc-windows-msvc -p videosift-cli --message-format=json-render-diagnostics
+} finally {
+    $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = $savedFlags
+}
 $binaries = @($messages | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {
     $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'videosift' -and $_.executable
 })
 if ($binaries.Count -ne 1) { throw 'Expected one newly built Rust CLI' }
 Copy-Item -LiteralPath $binaries[0].executable -Destination $stage
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+$vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$dumpbin = Get-ChildItem -Path "$vs/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+$imports = & $dumpbin.FullName /nologo /dependents $binaries[0].executable
+if ($imports -match '^\s*(VCRUNTIME|MSVCP|CONCRT)\d+.*\.dll\s*$') { throw 'CLI needs an external Visual C++ runtime' }
 dotnet restore $project -r win-x64 -p:SelfContained=true --locked-mode --lock-file-path $lock
 dotnet publish $project --no-restore -c Release -r win-x64 --self-contained -p:DebugType=None "-p:Version=$Version" -o $desktop
 Copy-Item -LiteralPath 'LICENSE' -Destination $stage
