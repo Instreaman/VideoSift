@@ -29,12 +29,21 @@ try {
         Assert (-not $probe.Connected) 'Standard user unexpectedly reached the runner control endpoint'
     } finally { $probe.Dispose() }
     Write-Output 'Confirmed outbound connection blocked for the standard user'
-    # A secondary logon has a profile hive but Explorer has never initialized
-    # its shell folders. Resolve/create them as the test user, before Setup runs.
-    $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData','Create')
-    $env:APPDATA = [Environment]::GetFolderPath('ApplicationData','Create')
-    $programs = [Environment]::GetFolderPath('Programs','Create')
-    Assert ($env:LOCALAPPDATA -and $env:APPDATA -and $programs) 'Standard-user shell folders could not be initialized'
+    # Secondary logon can inherit the launcher environment. Resolve the
+    # disposable account's profile by SID before expanding user shell paths.
+    $sid = $principal.Identity.User.Value
+    $profileKey = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid"
+    $env:USERPROFILE = (Get-ItemProperty -LiteralPath $profileKey).ProfileImagePath
+    Assert (Test-Path -LiteralPath $env:USERPROFILE -PathType Container) 'Missing standard-user profile'
+    $env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'AppData\Local'
+    $env:APPDATA = Join-Path $env:USERPROFILE 'AppData\Roaming'
+    $programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+    foreach ($dir in @($env:LOCALAPPDATA,$env:APPDATA,$programs)) {
+        [void][IO.Directory]::CreateDirectory($dir)
+    }
+    # Verify the same Windows shell lookup that the installer will use.
+    Assert ([Environment]::GetFolderPath('LocalApplicationData') -eq $env:LOCALAPPDATA) 'Local application data does not resolve to the test user'
+    Assert ([Environment]::GetFolderPath('Programs') -eq $programs) 'Start menu does not resolve to the test user'
     $env:TEMP = [IO.Directory]::CreateDirectory((Join-Path $env:LOCALAPPDATA 'Temp')).FullName
     $env:TMP = $env:TEMP
     $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
