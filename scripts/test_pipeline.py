@@ -127,8 +127,8 @@ def verify(options, base):
                 print(
                     "Durable job state at failure:",
                     db.execute(
-                        "SELECT t.id,t.state,t.checkpoint,p.attempts,p.error FROM processing_task t "
-                        "JOIN pipeline_task p ON p.task_id=t.id ORDER BY t.id"
+                        "SELECT t.id,t.state,t.checkpoint,p.attempts,p.error "
+                        "FROM processing_task t JOIN pipeline_task p ON p.task_id=t.id"
                     ).fetchall(),
                     flush=True,
                 )

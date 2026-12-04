@@ -17,6 +17,8 @@ videosift --data-dir $store pipeline serve @tools
 
 成功后停止服务，用 `videosift --data-dir $store knowledge result ID` 导出 UTF-8 JSON，使用桌面知识库打开。对应的 `knowledge evidence ID` 可核对原句和毫秒区间。单任务也可在服务停止时执行 `pipeline run ID @tools`。重启后活动任务标记为中断，显式恢复后重新打开授权来源、复核内容摘要、重新计算；保留以前的尝试次数。证据、结果与成功状态在同一事务中发布。
 
+Windows 服务把命名管道所有者与访问权限设置为当前用户 SID。桌面连接后、发送握手前，从管道句柄读取所有者并与登录用户 SID 比对。提升权限时令牌的默认所有者可能是管理员组，检查仍以具体用户为准。
+
 ## 三种模式
 
 | 模式 | 使用的证据 | 处理边界 |
