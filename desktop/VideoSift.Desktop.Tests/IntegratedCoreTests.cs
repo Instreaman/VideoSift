@@ -24,12 +24,15 @@ public sealed class IntegratedCoreTests
         {
             window.Model.Page = Page.Tasks;
             await ExerciseAsync(window, gate, token);
-            using var file = File.OpenRead(Environment.GetEnvironmentVariable("VIDEOSIFT_TEST_NOTE")!);
-            var note = await StudyNote.ReadAsync(file, token);
-            window.Model.Add(note);
-            var citation = Assert.Single(note.Passages.SelectMany(p => p.Citations).Distinct());
-            Assert.Equal(("步骤：核对测量值", 0L, 1000L), (citation.Quote, citation.Start, citation.End));
-            Assert.Contains($"{citation.Range}  {citation.Quote}", NoteExport.Render(note, App.Word));
+            var directory = Environment.GetEnvironmentVariable("VIDEOSIFT_TEST_NOTES")!;
+            foreach (var name in new[] { "fast-captions", "fast-audio", "standard-captions", "deep-captions" })
+            {
+                using var file = File.OpenRead(Path.Combine(directory, name + ".json"));
+                var note = await StudyNote.ReadAsync(file, token);
+                window.Model.Add(note);
+                Assert.Same(note, window.Model.Current);
+                await NoteExport.WriteAsync(Path.Combine(directory, name + ".txt"), NoteExport.Render(note, App.Word), token);
+            }
         }
         finally { window.Close(); }
     }

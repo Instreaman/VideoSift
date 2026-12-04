@@ -26,6 +26,10 @@ def checked(argv, **kwargs):
     return result.stdout
 
 
+def clock(ms):
+    return f"{ms // 60000:02}:{ms // 1000 % 60:02}.{ms % 1000:03}"
+
+
 def verify(options, base):
     store = base / "store"
     store.mkdir()
@@ -84,18 +88,64 @@ def verify(options, base):
             opts.append("--paused")
         return json.loads(checked([*cli, "pipeline", "enqueue", *opts]))["task_id"]
 
+    exports = base / "exports"
+    exports.mkdir()
     if options.dotnet:
         assert enqueue("standard") == "1"
         assert enqueue("deep", paused=True) == "2"
-        export_task = enqueue("fast")
-        checked([*cli, "pipeline", "run", export_task, *runtime])
-        exported = base / "verified-note.json"
-        exported.write_bytes(checked([*cli, "knowledge", "result", export_task]))
+    expected_exports = {}
+    for mode, subtitle in [("fast", True), ("fast", False), ("standard", True), ("deep", True)]:
+        task = enqueue(mode, subtitle)
+        state = json.loads(checked([*cli, "pipeline", "run", task, *runtime]))
+        assert (state["task_id"], state["state"], state["mode"], state["attempt"]) == (
+            task,
+            "succeeded",
+            mode,
+            1,
+        )
+        evidence = json.loads(checked([*cli, "knowledge", "evidence", task]))
+        raw = checked([*cli, "knowledge", "result", task])
+        result = json.loads(raw)
+        spans = {span["evidence_id"]: span for span in evidence["evidence"]}
+        expected = (
+            [("步骤：核对测量值", "subtitle", 0, 1000)]
+            if subtitle
+            else [("Synthetic audio observation", "asr", 0, 500)]
+        )
+        if mode != "fast":
+            expected.append(("术语：CPU=Central processing unit", "ocr", 0, 1))
+        if mode == "deep":
+            expected.append(("公式：f=1/T", "ocr", 0, 1))
+        assert sorted(
+            (s["text"], s["origin"], s["start_ms"], s["end_ms"]) for s in evidence["evidence"]
+        ) == sorted(expected)
+        citations = result["citations"]
+        assert sorted(c["evidence_id"] for c in citations) == sorted(spans)
+        assert (
+            result["summary"]["video_id"] == state["video_id"]
+            and result["summary"]["task_id"] == task
+        )
+        for citation in result["citations"]:
+            source = spans[citation["evidence_id"]]
+            assert source["text"] == citation["quote"]
+            assert (source["start_ms"], source["end_ms"]) == (
+                citation["start_ms"],
+                citation["end_ms"],
+            )
+        kinds = {note["kind"] for note in result["notes"]}
+        assert ("term" in kinds) == (mode != "fast")
+        assert ("formula" in kinds) == (mode == "deep")
+        case = f"{mode}-{'captions' if subtitle else 'audio'}"
+        (exports / f"{case}.json").write_bytes(raw)
+        expected_exports[case] = expected
+        print(f"{case}: verified {len(citations)} citations against fixture text and source times")
+
+    if options.dotnet:
         (base / "hold").touch()
         env = os.environ | {
             "XDG_RUNTIME_DIR": str(base),
             "VIDEOSIFT_TEST_PIPELINE": str(base / "release"),
-            "VIDEOSIFT_TEST_NOTE": str(exported),
+            "VIDEOSIFT_TEST_NOTES": str(exports),
         }
         service = subprocess.Popen([*cli, "pipeline", "serve", *runtime], env=env)
         try:
@@ -138,39 +188,19 @@ def verify(options, base):
             service.wait(timeout=10)
         assert json.loads(checked([*cli, "pipeline", "status", "1"]))["state"] == "succeeded"
         assert json.loads(checked([*cli, "pipeline", "status", "2"]))["state"] == "cancelled"
+        assert json.loads(checked([*cli, "knowledge", "result", "1"]))["summary"]["task_id"] == "1"
+        with sqlite3.connect(store / "tasks.sqlite3") as db:
+            assert db.execute(
+                "SELECT output_ref, EXISTS(SELECT 1 FROM knowledge_request WHERE task_id=2) "
+                "FROM processing_task WHERE id=2"
+            ).fetchone() == (None, 0)
+        for case, expected in expected_exports.items():
+            lines = (exports / f"{case}.txt").read_text(encoding="utf-8").splitlines()
+            for quote, _, start, end in expected:
+                assert f"{clock(start)}–{clock(end)}  {quote}" in lines
+            print(f"{case}: read back {len(expected)} source quotations from desktop text export")
         (base / "hold").unlink()
         print("Real desktop task actions, durable pause/resume and active cancellation passed")
-    for mode, subtitle in [("fast", True), ("fast", False), ("standard", True), ("deep", True)]:
-        task = enqueue(mode, subtitle)
-        state = json.loads(checked([*cli, "pipeline", "run", task, *runtime]))
-        assert (state["task_id"], state["state"], state["mode"], state["attempt"]) == (
-            task,
-            "succeeded",
-            mode,
-            1,
-        )
-        evidence = json.loads(checked([*cli, "knowledge", "evidence", task]))
-        result = json.loads(checked([*cli, "knowledge", "result", task]))
-        spans = {span["evidence_id"]: span for span in evidence["evidence"]}
-        expected = {"subtitle" if subtitle else "asr"}
-        if mode != "fast":
-            expected.add("ocr")
-        assert {span["origin"] for span in spans.values()} == expected
-        assert (
-            result["summary"]["video_id"] == state["video_id"]
-            and result["summary"]["task_id"] == task
-        )
-        for citation in result["citations"]:
-            source = spans[citation["evidence_id"]]
-            assert source["text"] == citation["quote"]
-            assert (source["start_ms"], source["end_ms"]) == (
-                citation["start_ms"],
-                citation["end_ms"],
-            )
-        kinds = {note["kind"] for note in result["notes"]}
-        assert ("term" in kinds) == (mode != "fast")
-        assert ("formula" in kinds) == (mode == "deep")
-        print(f"{mode}, {'captions' if subtitle else 'audio'}, {len(spans)} verified citations")
     embedded = base / "embedded.mkv"
     checked(
         [
@@ -199,6 +229,33 @@ def verify(options, base):
         and spans[0]["text"] == "步骤：核对测量值"
     )
     print("Embedded subtitles selected before audio")
+
+    # The controlled Worker reports 0..500 ms relative to each 60-second audio chunk.
+    long_audio = base / "two-chunks.wav"
+    checked(
+        [
+            options.ffmpeg,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=61",
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
+            long_audio,
+        ]
+    )
+    task = enqueue("fast", subtitle=False, source=long_audio)
+    checked([*cli, "pipeline", "run", task, *runtime])
+    result = json.loads(checked([*cli, "knowledge", "result", task]))
+    assert sorted((c["start_ms"], c["end_ms"], c["quote"]) for c in result["citations"]) == [
+        (0, 500, "Synthetic audio observation"),
+        (60_000, 60_500, "Synthetic audio observation"),
+    ]
+    print("Second ASR chunk cited at 60000..60500 ms on the original timeline")
 
     interrupted = enqueue("standard")
     gate = base / "release"
