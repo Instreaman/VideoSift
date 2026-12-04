@@ -68,6 +68,8 @@ All three export timestamped evidence with the offline Mock Provider.
 
 Standard and Deep reuse one CPU OCR session for up to four selected frames. [Performance measurements and device coverage](docs/PERFORMANCE.md)
 
+The Windows x64 packaging candidate installs the desktop and CLI per user and retains task data during uninstall. [Offline installation, upgrade and signing plan](docs/WINDOWS_PACKAGE.md)
+
 Planned work includes isolated real Codex CLI summaries and integrated transcript search.
 
 ## Validate Phase 0

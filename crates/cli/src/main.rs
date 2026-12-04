@@ -1,3 +1,4 @@
+mod config;
 mod knowledge;
 mod pipeline;
 use std::io::{self, BufRead, IsTerminal, Write};
@@ -19,13 +20,18 @@ use videosift_core::task::TaskState;
 struct Cli {
     /// Existing private directory for this CLI's tasks and cache.
     #[arg(long)]
-    data_dir: PathBuf,
+    data_dir: Option<PathBuf>,
+    /// Read a versioned local store configuration instead of specifying --data-dir.
+    #[arg(long, conflicts_with = "data_dir")]
+    config: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
 
 #[derive(Subcommand)]
 enum Command {
+    /// Prepare or migrate the per-user store settings, retaining the original.
+    PrepareConfig { directory: PathBuf },
     /// Enqueue local extraction jobs or start the desktop core service.
     Pipeline {
         #[command(subcommand)]
@@ -199,14 +205,25 @@ fn report_cache_result(task: i64, stage: &str, result: StageResult) -> bool {
 }
 
 fn execute(cli: Cli, id: &mut Option<i64>) -> Result<u8, Failure> {
+    if let Command::PrepareConfig { directory } = cli.command {
+        config::prepare(&directory)?;
+        return Ok(0);
+    }
+    let data_dir = match (cli.data_dir, cli.config) {
+        (Some(path), None) => path,
+        (None, Some(path)) => config::store(&path)?,
+        _ => return Err(Failure::validation("Specify --data-dir or --config")),
+    };
     if let Command::Pipeline { command } = cli.command {
-        return pipeline::run(&cli.data_dir, command, id);
+        return pipeline::run(&data_dir, command, id);
     }
     if let Command::Knowledge { command } = cli.command {
-        return knowledge::run(&cli.data_dir, command, id);
+        return knowledge::run(&data_dir, command, id);
     }
     *id = match &cli.command {
-        Command::Knowledge { .. } | Command::Pipeline { .. } => unreachable!(),
+        Command::PrepareConfig { .. } | Command::Knowledge { .. } | Command::Pipeline { .. } => {
+            unreachable!()
+        }
         Command::Run { .. } => None,
         Command::Status { task_id }
         | Command::Result { task_id }
@@ -216,14 +233,16 @@ fn execute(cli: Cli, id: &mut Option<i64>) -> Result<u8, Failure> {
     if id.is_some_and(|n| n < 1) {
         return Err(Failure::validation("Expected a positive task ID"));
     }
-    let mut store = TaskStore::open_mock(&cli.data_dir)?;
+    let mut store = TaskStore::open_mock(&data_dir)?;
     if store.startup_cache_cleanup_error().is_some() {
         eprintln!(
             r#"{{"event":"warning","code":"storage","message":"Orphan cache cleanup needs retry"}}"#
         );
     }
     let (task, interactive) = match cli.command {
-        Command::Knowledge { .. } | Command::Pipeline { .. } => unreachable!(),
+        Command::PrepareConfig { .. } | Command::Knowledge { .. } | Command::Pipeline { .. } => {
+            unreachable!()
+        }
         Command::Run { interactive } => (store.submit()?, interactive),
         Command::Resume {
             task_id,

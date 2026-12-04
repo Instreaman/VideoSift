@@ -48,6 +48,8 @@ Phase 07 的 Rust 服务处理授权的本地媒体。桌面端可查询、暂�
 
 Standard 和 Deep 最多为四张选定帧复用一次 CPU OCR 会话。[性能实测与设备覆盖](docs/PERFORMANCE.md)
 
+Windows x64 候选安装包按用户安装桌面与 CLI，卸载时保留任务数据。[离线安装、升级与签名方案](docs/WINDOWS_PACKAGE.md)
+
 后续计划包括经过隔离验证的真实 Codex CLI 总结及转写文本检索接入。
 
 已提供 Rust core 库的任务状态转换、状态字段序列化、[有界 Mock 调度](docs/SCHEDULER.md)和[进程监管](docs/PROCESS_SUPERVISION.md)。规则和边界见
