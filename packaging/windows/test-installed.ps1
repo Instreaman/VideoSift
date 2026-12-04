@@ -98,7 +98,7 @@ try {
     $current = '0.1.0'
     $cli = Join-Path $root "versions\$current\videosift.exe"
     $oldCli = Join-Path $root 'versions\0.0.1\videosift.exe'
-    $payload = @(Get-Content -LiteralPath (Join-Path $Kit 'payload-files.json') -Raw | ConvertFrom-Json)
+    $payload = Get-Content -LiteralPath (Join-Path $Kit 'payload-files.json') -Raw | ConvertFrom-Json
     foreach ($required in @('videosift.exe','desktop\coreclr.dll','worker\main.py','notices\inventory.json')) {
         Assert ($payload -contains $required) "Missing acceptance payload entry: $required"
     }
