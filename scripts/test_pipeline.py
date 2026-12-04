@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import closing
 from pathlib import Path
 
 from test_core_endpoint import request, wait_state
@@ -173,7 +174,7 @@ def verify(options, base):
             )
             print(output.decode("utf-8", "replace"))
         except Exception:
-            with sqlite3.connect(store / "tasks.sqlite3") as db:
+            with closing(sqlite3.connect(store / "tasks.sqlite3")) as db:
                 print(
                     "Durable job state at failure:",
                     db.execute(
@@ -189,7 +190,7 @@ def verify(options, base):
         assert json.loads(checked([*cli, "pipeline", "status", "1"]))["state"] == "succeeded"
         assert json.loads(checked([*cli, "pipeline", "status", "2"]))["state"] == "cancelled"
         assert json.loads(checked([*cli, "knowledge", "result", "1"]))["summary"]["task_id"] == "1"
-        with sqlite3.connect(store / "tasks.sqlite3") as db:
+        with closing(sqlite3.connect(store / "tasks.sqlite3")) as db:
             assert db.execute(
                 "SELECT output_ref, EXISTS(SELECT 1 FROM knowledge_request WHERE task_id=2) "
                 "FROM processing_task WHERE id=2"
