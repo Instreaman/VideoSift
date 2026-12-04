@@ -29,4 +29,17 @@ internal static class SharedContracts
         if (!schema.Evaluate(value).IsValid)
             throw new InvalidDataException("Invalid document");
     }
+
+    // The shared schemas bound these integers. JSON also permits decimal and exponent notation.
+    public static long ReadInteger(JsonElement value)
+    {
+        if (value.TryGetInt64(out long integer)) return integer;
+        if (value.TryGetDecimal(out decimal number) && number >= long.MinValue && number <= long.MaxValue)
+        {
+            integer = (long)number;
+            // Decimal parsing can round a long fraction. Require exact numeric equality.
+            if (JsonElement.DeepEquals(value, JsonSerializer.SerializeToElement(integer))) return integer;
+        }
+        throw new InvalidDataException("Invalid integer");
+    }
 }

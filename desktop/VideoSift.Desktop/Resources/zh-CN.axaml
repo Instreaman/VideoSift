@@ -54,6 +54,8 @@
   <x:String x:Key="S.CoreTimeout">VS-D02 · 核心响应超时。请重新查询以确认任务状态。</x:String>
   <x:String x:Key="S.CoreInvalid">VS-D03 · 响应与核心契约不符。请检查版本后重试。</x:String>
   <x:String x:Key="S.CoreUnsupported">VS-D04 · 当前连接未提供此操作。</x:String>
+  <x:String x:Key="S.CoreRejected">VS-D06 · 核心拒绝了请求。错误 {0}。请核对请求和任务状态。</x:String>
+  <x:String x:Key="S.CoreRejectedRecoverable">VS-D06 · 核心拒绝了请求。错误 {0}。解决原因后，可重新查询任务并手动重试。</x:String>
   <x:String x:Key="S.InvalidTaskId">VS-D05 · 任务编号只接受字母、数字、下划线和连字符。</x:String>
   <x:String x:Key="S.Busy">正在等待核心响应…</x:String>
   <x:String x:Key="S.Status">状态</x:String>

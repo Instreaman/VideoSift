@@ -107,7 +107,7 @@ public partial class MainWindow : Window
         Feedback.Text = notice == null ? "" : App.Word(notice);
         Feedback.IsVisible = notice != null;
         EmptyRecent.IsVisible = Model.Recent.Count == 0;
-        TaskMessage.Text = Model.Diagnostic != null ? App.Word(Model.Diagnostic)
+        TaskMessage.Text = Model.Diagnostic != null ? string.Format(App.Word(Model.Diagnostic), Model.RpcCode)
             : Model.Busy ? App.Word("Busy") : Model.Tasks.Count == 0 ? App.Word("NoTasks") : "";
         TaskInput.IsEnabled = !Model.Busy;
         RefreshTask.IsEnabled = Model.CanRequest("task.get");

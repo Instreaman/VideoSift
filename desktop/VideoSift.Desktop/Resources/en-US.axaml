@@ -54,6 +54,8 @@
   <x:String x:Key="S.CoreTimeout">VS-D02 · Core timed out. Query again to confirm the task state.</x:String>
   <x:String x:Key="S.CoreInvalid">VS-D03 · Invalid core response. Check the version and retry.</x:String>
   <x:String x:Key="S.CoreUnsupported">VS-D04 · This operation is unavailable on the current connection.</x:String>
+  <x:String x:Key="S.CoreRejected">VS-D06 · The core rejected the request. Error {0}. Check the request and task state.</x:String>
+  <x:String x:Key="S.CoreRejectedRecoverable">VS-D06 · The core rejected the request. Error {0}. Query the task again and retry manually once the cause is resolved.</x:String>
   <x:String x:Key="S.InvalidTaskId">VS-D05 · Use letters, digits, underscores and hyphens in the task ID.</x:String>
   <x:String x:Key="S.Busy">Waiting for core…</x:String>
   <x:String x:Key="S.Status">State</x:String>

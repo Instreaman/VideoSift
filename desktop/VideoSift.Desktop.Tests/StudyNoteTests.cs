@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using VideoSift.Desktop.Data;
 using VideoSift.Desktop.ViewModels;
 using Xunit;
@@ -15,16 +16,34 @@ public sealed class StudyNoteTests
         return Encoding.UTF8.GetBytes(fixture.GetProperty("instance").GetRawText());
     }
 
-    [Fact]
-    public async Task ReadsAndExportsSharedCoreResultWithItsActualQuoteAndTime()
+    [Theory]
+    [InlineData("0", "100")]
+    [InlineData("0.0", "100.0")]
+    [InlineData("0e2", "1e2")]
+    public async Task ReadsAndExportsSharedCoreResultWithItsActualQuoteAndTime(string start, string end)
     {
-        var note = await StudyNote.ReadAsync(new MemoryStream(Fixture("cited_formula_note")), TestContext.Current.CancellationToken);
+        var fixture = JsonNode.Parse(Fixture("cited_formula_note"))!;
+        var evidence = fixture["citations"]![0]!;
+        evidence["start_ms"] = JsonNode.Parse(start);
+        evidence["end_ms"] = JsonNode.Parse(end);
+        var note = await StudyNote.ReadAsync(new MemoryStream(Encoding.UTF8.GetBytes(fixture.ToJsonString())), TestContext.Current.CancellationToken);
         var item = Assert.Single(note.Passages);
         Assert.Equal("formula", Assert.Single(item.Fields).Kind);
         Assert.Equal("00:00.000–00:00.100", Assert.Single(item.Citations).Range);
         string text = NoteExport.Render(note, s => s);
         Assert.Contains("00:00.000–00:00.100  x+y", text);
         Assert.Contains("Synthetic equation", text);
+    }
+
+    [Theory]
+    [InlineData("100.5")]
+    [InlineData("100.00000000000000000000000000000000001")]
+    [InlineData("9007199254740992")]
+    public void RejectsFractionalAndOutOfRangeCitationTimes(string token)
+    {
+        var fixture = JsonNode.Parse(Fixture("cited_formula_note"))!;
+        fixture["citations"]![0]!["end_ms"] = JsonNode.Parse(token);
+        Assert.Throws<InvalidDataException>(() => StudyNote.Parse(Encoding.UTF8.GetBytes(fixture.ToJsonString())));
     }
 
     [Theory]

@@ -25,6 +25,7 @@ public sealed partial class Workspace : ObservableObject
     [ObservableProperty] private CoreTask? selectedTask;
     [ObservableProperty] private string? videoName;
     [ObservableProperty] private string? diagnostic;
+    public string? RpcCode { get; private set; }
     [ObservableProperty] private bool busy;
     [ObservableProperty] private TaskProgress? progress;
     [ObservableProperty] private double workingSetMiB;
@@ -96,6 +97,7 @@ public sealed partial class Workspace : ObservableObject
         string id = TaskId;
         Busy = true;
         Progress = null;
+        RpcCode = null;
         Diagnostic = null;
         try
         {
@@ -106,6 +108,12 @@ public sealed partial class Workspace : ObservableObject
             else Tasks.Insert(0, reply.Task);
             SelectedTask = reply.Task;
             Progress = reply.Progress;
+        }
+        catch (CoreRejection e)
+        {
+            Capabilities = e.Capabilities ?? new HashSet<string>();
+            RpcCode = e.Category == null ? e.Code.ToString(CultureInfo.InvariantCulture) : $"{e.Code} ({e.Category})";
+            Diagnostic = e.Recoverable ? "CoreRejectedRecoverable" : "CoreRejected";
         }
         catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException or UnauthorizedAccessException
             or ArgumentException or TimeoutException or OperationCanceledException or NotSupportedException or System.Text.Json.JsonException

@@ -40,8 +40,8 @@ public sealed record StudyNote(string Title, string TaskId, string VideoId, IRea
         var citations = new Dictionary<string, Citation>(StringComparer.Ordinal);
         foreach (var c in root.GetProperty("citations").EnumerateArray())
         {
-            var entry = new Citation(Text(c, "evidence_id"), c.GetProperty("start_ms").GetInt64(),
-                c.GetProperty("end_ms").GetInt64(), Text(c, "quote"));
+            var entry = new Citation(Text(c, "evidence_id"), SharedContracts.ReadInteger(c.GetProperty("start_ms")),
+                SharedContracts.ReadInteger(c.GetProperty("end_ms")), Text(c, "quote"));
             if (entry.Start >= entry.End || !citations.TryAdd(entry.Id, entry))
                 throw new InvalidDataException("Invalid evidence");
         }

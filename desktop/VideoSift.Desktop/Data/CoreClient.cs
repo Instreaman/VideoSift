@@ -12,6 +12,15 @@ public sealed record CoreTask(string Id, string State, string Stage, int Attempt
 public sealed record TaskProgress(string Stage, long Completed, long? Total);
 public sealed record TaskReply(CoreTask Task, IReadOnlySet<string> Capabilities, TaskProgress? Progress);
 
+internal sealed class CoreRejection(long code, string? category, bool recoverable, IReadOnlySet<string>? capabilities)
+    : Exception("Core rejected the request")
+{
+    public long Code { get; } = code;
+    public string? Category { get; } = category;
+    public bool Recoverable { get; } = recoverable;
+    public IReadOnlySet<string>? Capabilities { get; } = capabilities;
+}
+
 public sealed partial class CoreClient
 {
     private const int FrameLimit = 1048576;
@@ -73,8 +82,9 @@ public sealed partial class CoreClient
         startup.CancelAfter(TimeSpan.FromSeconds(5));
         await using var stream = await connect(startup.Token).ConfigureAwait(false);
         using var reader = new Frames(stream);
-        var handshake = await ExchangeAsync(stream, reader, "system.handshake",
+        var hello = await ExchangeAsync(stream, reader, "system.handshake",
             new { protocol_version = "0.1.0", task_id = (string?)null, client_name = "desktop", capabilities = Methods }, startup.Token).ConfigureAwait(false);
+        var handshake = ReadResult(hello, null, null);
         if (!handshake.TryGetProperty("server_name", out var name) || name.GetString() != "core")
             throw new InvalidDataException("Unexpected handshake");
         var capabilities = handshake.GetProperty("capabilities").EnumerateArray().Select(x => x.GetString()!).ToHashSet(StringComparer.Ordinal);
@@ -82,19 +92,20 @@ public sealed partial class CoreClient
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(10));
         TaskProgress? progress = null;
-        var result = await ExchangeAsync(stream, reader, method, new { protocol_version = "0.1.0", task_id = taskId }, deadline.Token, update =>
+        var response = await ExchangeAsync(stream, reader, method, new { protocol_version = "0.1.0", task_id = taskId }, deadline.Token, update =>
         {
             if (update.GetProperty("task_id").GetString() != taskId) return;
-            long done = update.GetProperty("completed").GetInt64();
+            long done = SharedContracts.ReadInteger(update.GetProperty("completed"));
             var total = update.GetProperty("total");
-            long? count = total.ValueKind == JsonValueKind.Null ? null : total.GetInt64();
+            long? count = total.ValueKind == JsonValueKind.Null ? null : SharedContracts.ReadInteger(total);
             if (done > count) throw new InvalidDataException("Invalid progress");
             progress = new(update.GetProperty("stage").GetString()!, done, count);
         }).ConfigureAwait(false);
+        var result = ReadResult(response, taskId, capabilities);
         if (!result.TryGetProperty("state", out var state) || result.GetProperty("task_id").GetString() != taskId)
             throw new InvalidDataException("Unexpected task");
         var error = result.GetProperty("error");
-        return new(new(taskId, state.GetString()!, result.GetProperty("stage").GetString()!, result.GetProperty("attempt").GetInt32(),
+        return new(new(taskId, state.GetString()!, result.GetProperty("stage").GetString()!, checked((int)SharedContracts.ReadInteger(result.GetProperty("attempt"))),
             result.GetProperty("mode").GetString()!, error.ValueKind == JsonValueKind.Null ? null : error.GetProperty("code").ToString()), capabilities, progress);
     }
 
@@ -116,9 +127,20 @@ public sealed partial class CoreClient
                 continue;
             }
             if (responseId.ValueKind != JsonValueKind.String || responseId.GetString() != id) throw new InvalidDataException("Unexpected reply");
-            if (!value.TryGetProperty("result", out var result)) throw new IOException("Core rejected request");
-            return result;
+            return value;
         }
+    }
+
+    private static JsonElement ReadResult(JsonElement response, string? taskId, IReadOnlySet<string>? capabilities)
+    {
+        if (response.TryGetProperty("result", out var result)) return result;
+        if (!response.TryGetProperty("error", out var error)) throw new InvalidDataException("Expected a response");
+        long code = SharedContracts.ReadInteger(error.GetProperty("code"));
+        if (!error.TryGetProperty("data", out var data)) throw new CoreRejection(code, null, false, capabilities);
+        string? owner = data.GetProperty("task_id").GetString();
+        if ((owner != null && owner != taskId) || data.GetProperty("message").GetString() != error.GetProperty("message").GetString())
+            throw new InvalidDataException("Inconsistent error response");
+        throw new CoreRejection(code, data.GetProperty("code").GetString(), data.GetProperty("recoverable").GetBoolean(), capabilities);
     }
 
     private sealed class Frames(Stream stream) : IDisposable
