@@ -55,6 +55,7 @@
         <StackPanel Spacing="4">
           <TextBlock Classes="h2" Text="{DynamicResource S.Evidence}"/>
           <TextBlock Text="{Binding Evidence.Range}"/>
+            <TextBlock Name="PlaybackNotice" Classes="muted" TextWrapping="Wrap" IsVisible="False"/>
           <ScrollViewer MaxHeight="96">
             <SelectableTextBlock Text="{Binding Evidence.Quote}" TextWrapping="Wrap"/>
           </ScrollViewer>

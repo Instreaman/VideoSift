@@ -9,6 +9,15 @@ namespace VideoSift.Desktop.Tests;
 
 public sealed class StudyNoteTests
 {
+    [Fact]
+    public void OnlyOriginalContentIdsCanAuthorizePlayback()
+    {
+        Assert.True(OriginalFile.HasContentId("video_" + new string('a', 64)));
+        Assert.False(OriginalFile.HasContentId("video_" + new string('g', 64)));
+        Assert.False(OriginalFile.HasContentId("video_example"));
+        Assert.False(OriginalFile.HasContentId("file:///somewhere.mp4"));
+    }
+
     internal static byte[] Fixture(string name, bool valid = true)
     {
         using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", valid ? "valid.json" : "invalid.json")));

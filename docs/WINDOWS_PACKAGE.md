@@ -7,7 +7,7 @@
 在已授权的分发渠道取得安装包后，先核对来自可信渠道的 SHA-256 和 Authenticode 发布者，再运行安装程序。P9 的无签名验收件仅在隔离 CI 使用。安装完成后可从当前用户的开始菜单打开 VideoSift。桌面可以离线打开、搜索和导出既有知识笔记。CLI 的内置合成用例可在缺少 Python、FFmpeg 和模型的环境中工作：
 
 ```powershell
-$app = Join-Path $env:LOCALAPPDATA 'Programs/VideoSift/versions/0.1.0'
+$app = Join-Path $env:LOCALAPPDATA 'Programs/VideoSift/versions/0.1.1'
 $config = Join-Path $env:LOCALAPPDATA 'VideoSift/settings.v2.json'
 & "$app/videosift.exe" --config $config run
 & "$app/videosift.exe" --config $config result 1

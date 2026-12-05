@@ -95,7 +95,7 @@ try {
     Assert (-not ((Test-Path $root) -or (Test-Path $prefs) -or (Test-Path $key))) 'Profile has existing installation'
     $v1 = Join-Path $prefs 'settings.v1.json'
     $v2 = Join-Path $prefs 'settings.v2.json'
-    $current = '0.1.0'
+    $current = '0.1.1'
     $cli = Join-Path $root "versions\$current\videosift.exe"
     $oldCli = Join-Path $root 'versions\0.0.1\videosift.exe'
     $payload = Get-Content -LiteralPath (Join-Path $Kit 'payload-files.json') -Raw | ConvertFrom-Json
@@ -104,6 +104,10 @@ try {
     }
     Install $current
     $freshManifest = Get-InstalledManifest $current
+    $original = Join-Path $env:TEMP 'original video.mp4'
+    [IO.File]::WriteAllBytes($original, [Text.Encoding]::ASCII.GetBytes('abc'))
+    $identity = RunCli $cli @('video-id','--',$original)
+    Assert ($identity.video_id -eq 'video_6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85') 'Original video identity mismatch'
     $fresh = Get-Content $v2 -Raw | ConvertFrom-Json
     Assert ($fresh.schema_version -eq 2 -and $fresh.storage.directory -eq 'tasks') 'Fresh settings incorrect'
     Assert ((@(RunCli $cli @('--config',$v2,'run'))[-1]).state -eq 'succeeded') 'Fresh offline run failed'
