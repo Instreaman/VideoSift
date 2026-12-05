@@ -113,4 +113,12 @@
   <x:String x:Key="S.LastKnown">Last reply from core</x:String>
   <x:String x:Key="S.CoreError">Core error category</x:String>
   <x:String x:Key="S.PickFailure">File picker unavailable. Check file access permissions.</x:String>
+  <x:String x:Key="S.SelectOriginal">Pick the original video for this note</x:String>
+  <x:String x:Key="S.VerifyingOriginal">Checking the original video…</x:String>
+  <x:String x:Key="S.WrongOriginal">This file does not match the note. Click the timecode to choose again.</x:String>
+  <x:String x:Key="S.MissingOriginalId">This note has no original file fingerprint. The quoted passage is available below.</x:String>
+  <x:String x:Key="S.PlaybackFailure">Could not play this timecode. Check the original file and its Windows media codec.</x:String>
+  <x:String x:Key="S.Original">Original video</x:String>
+  <x:String x:Key="S.PlayOriginal">Play</x:String>
+  <x:String x:Key="S.PauseOriginal">Pause</x:String>
 </ResourceDictionary>

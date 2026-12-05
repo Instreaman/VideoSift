@@ -45,6 +45,14 @@ jobs:
           if ((Get-FileHash $tool).Hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Compiler hash mismatch' }
           $p = Start-Process $tool -ArgumentList ('/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="{0}"' -f $folder) -PassThru -Wait
           if ($p.ExitCode) { exit $p.ExitCode }
-          ./packaging/windows/build.ps1 -Compiler (Join-Path $folder 'ISCC.exe') -Output (Join-Path $env:RUNNER_TEMP 'p9-candidates') -Version 0.1.0 -WithUpgradeFixture
+          ./packaging/windows/build.ps1 -Compiler (Join-Path $folder 'ISCC.exe') -Output (Join-Path $env:RUNNER_TEMP 'p9-candidates') -Version 0.1.1 -WithUpgradeFixture
       - name: Verify new standard-user profile with outbound connections blocked
         run: ./packaging/windows/test-clean-user.ps1 -Output (Join-Path $env:RUNNER_TEMP 'p9-candidates')
+      - name: Save verified trial installer
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: VideoSift-win-x64-trial
+          path: ${{ runner.temp }}/p9-candidates/VideoSift-0.1.1-win-x64.exe*
+          if-no-files-found: error
+          retention-days: 3

@@ -58,7 +58,11 @@ public sealed class PassageView : StackPanel
         {
             var link = new Button { Content = citation.Range, Classes = { "citation" } };
             AutomationProperties.SetName(link, $"{App.Word("FocusNote")} {citation.Range}");
-            link.Click += (_, _) => this.FindAncestorOfType<LibraryView>()?.Locate(p, citation);
+            link.Click += async (_, _) =>
+            {
+                if (this.FindAncestorOfType<LibraryView>() is { } library)
+                    await library.OpenCitationAsync(p, citation);
+            };
             links.Children.Add(link);
         }
         if (links.Children.Count > 0) Children.Add(links);

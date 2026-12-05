@@ -113,4 +113,12 @@
   <x:String x:Key="S.LastKnown">最近一次核心返回</x:String>
   <x:String x:Key="S.CoreError">核心错误类别</x:String>
   <x:String x:Key="S.PickFailure">文件选择器不可用，请检查文件访问权限。</x:String>
+  <x:String x:Key="S.SelectOriginal">选择这份笔记对应的本地原片</x:String>
+  <x:String x:Key="S.VerifyingOriginal">正在核对原片…</x:String>
+  <x:String x:Key="S.WrongOriginal">所选视频与笔记不匹配。请再次点击时码选择原片。</x:String>
+  <x:String x:Key="S.MissingOriginalId">这份笔记没有原片内容标识，可在下方核对引文。</x:String>
+  <x:String x:Key="S.PlaybackFailure">无法播放此时码，请检查原片能否读取，以及 Windows 是否支持其编码。</x:String>
+  <x:String x:Key="S.Original">原片</x:String>
+  <x:String x:Key="S.PlayOriginal">播放</x:String>
+  <x:String x:Key="S.PauseOriginal">暂停</x:String>
 </ResourceDictionary>

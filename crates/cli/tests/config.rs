@@ -1,6 +1,26 @@
 use std::fs;
 use std::process::{Command, Output};
 
+#[test]
+fn original_video_id_matches_the_file_bytes_without_a_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("original file.mp4");
+    fs::write(&file, b"abc").unwrap();
+    let result = cli(&["video-id".as_ref(), "--".as_ref(), file.as_os_str()]);
+    assert!(result.status.success());
+    let body: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(
+        body["video_id"],
+        "video_6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
+    );
+    fs::remove_file(&file).unwrap();
+    assert!(
+        !cli(&["video-id".as_ref(), file.as_os_str()])
+            .status
+            .success()
+    );
+}
+
 fn cli(args: &[&std::ffi::OsStr]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_videosift"))
         .args(args)

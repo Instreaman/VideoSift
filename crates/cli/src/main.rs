@@ -30,6 +30,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Identify an explicitly selected original without opening a task store.
+    VideoId { file: PathBuf },
     /// Prepare or migrate the per-user store settings, retaining the original.
     PrepareConfig { directory: PathBuf },
     /// Enqueue local extraction jobs or start the desktop core service.
@@ -205,6 +207,16 @@ fn report_cache_result(task: i64, stage: &str, result: StageResult) -> bool {
 }
 
 fn execute(cli: Cli, id: &mut Option<i64>) -> Result<u8, Failure> {
+    if let Command::VideoId { file } = &cli.command {
+        let root = file.parent().filter(|p| p.is_absolute());
+        let (Some(root), Some(name)) = (root, file.file_name()) else {
+            return Err(Failure::validation("Select an absolute local file"));
+        };
+        let source = videosift_core::local_file::validate_local_file(root, name.as_ref())
+            .map_err(|_| Failure::validation("Cannot verify the selected local file"))?;
+        emit(json!({"video_id": format!("video_{}", source.source_id())}))?;
+        return Ok(0);
+    }
     if let Command::PrepareConfig { directory } = cli.command {
         config::prepare(&directory)?;
         return Ok(0);
@@ -221,7 +233,10 @@ fn execute(cli: Cli, id: &mut Option<i64>) -> Result<u8, Failure> {
         return knowledge::run(&data_dir, command, id);
     }
     *id = match &cli.command {
-        Command::PrepareConfig { .. } | Command::Knowledge { .. } | Command::Pipeline { .. } => {
+        Command::VideoId { .. }
+        | Command::PrepareConfig { .. }
+        | Command::Knowledge { .. }
+        | Command::Pipeline { .. } => {
             unreachable!()
         }
         Command::Run { .. } => None,
@@ -240,7 +255,10 @@ fn execute(cli: Cli, id: &mut Option<i64>) -> Result<u8, Failure> {
         );
     }
     let (task, interactive) = match cli.command {
-        Command::PrepareConfig { .. } | Command::Knowledge { .. } | Command::Pipeline { .. } => {
+        Command::VideoId { .. }
+        | Command::PrepareConfig { .. }
+        | Command::Knowledge { .. }
+        | Command::Pipeline { .. } => {
             unreachable!()
         }
         Command::Run { interactive } => (store.submit()?, interactive),
