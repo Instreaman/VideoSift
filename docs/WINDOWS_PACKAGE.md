@@ -1,10 +1,12 @@
 # Windows 安装与发布准备
 
-适用范围为 Windows x64。候选包采用 Inno Setup 6.7.4，按当前用户安装 Rust CLI、自包含的 .NET 10 原生桌面和第一方 Python Worker 源文件。安装不需要管理员凭据。安装包、模型、证书和测试结果正文均不进入 Git。本阶段没有公开安装包或正式签名。
+候选包面向 Windows x64，采用 Inno Setup 6.7.4，按当前用户安装 Rust CLI、自包含的 .NET 10 原生桌面和第一方 Python Worker 源文件。安装无需管理员权限。安装包、模型、证书和测试结果正文均不进入 Git。0.1.1 已完成本机试用验收，正式发布包待签名和复验。见 [0.1.1 发布说明草案](RELEASE_0.1.1.md)。
 
 ## 使用和卸载
 
-在已授权的分发渠道取得安装包后，先核对来自可信渠道的 SHA-256 和 Authenticode 发布者，再运行安装程序。P9 的无签名验收件仅在隔离 CI 使用。安装完成后可从当前用户的开始菜单打开 VideoSift。桌面可以离线打开、搜索和导出既有知识笔记。CLI 的内置合成用例可在缺少 Python、FFmpeg 和模型的环境中工作：
+取得正式安装包后，先核对该版本公布的 SHA-256 和 Authenticode 发布者，再运行安装程序。短期 CI 产物供试用和验证。安装完成后从当前用户的开始菜单打开 VideoSift。桌面可以离线打开、搜索和导出既有知识笔记。点击引文时码后，首次需要选择对应的本地原片。文件内容匹配时，播放器从引文起点播放，后续点击会复用当前会话中的原片关联。播放依赖 Windows 对文件编码的支持。[桌面使用说明](DESKTOP.md)
+
+即使尚未安装 Python、FFmpeg 和模型，也可运行 CLI 的内置合成用例。
 
 ```powershell
 $app = Join-Path $env:LOCALAPPDATA 'Programs/VideoSift/versions/0.1.1'
@@ -30,7 +32,7 @@ $config = Join-Path $env:LOCALAPPDATA 'VideoSift/settings.v2.json'
 在干净 Windows 构建环境中使用固定 Rust 工具链、.NET SDK 10.0.404、Python 3.12 和已核对摘要的 Inno Setup 编译器。从仓库根目录运行，输出必须为空目录：
 
 ```powershell
-./packaging/windows/build.ps1 -Compiler 'C:/Tools/Inno/ISCC.exe' -Output 'C:/Build/VideoSiftCandidate' -Version 0.1.0
+./packaging/windows/build.ps1 -Compiler 'C:/Tools/Inno/ISCC.exe' -Output 'C:/Build/VideoSiftCandidate' -Version 0.1.1
 ```
 
 编译机可以联网还原依赖。独立 Windows RID 锁文件和运行时包 SHA-512 约束桌面依赖；构建脚本输出安装包 SHA-256。标准用户安装仅使用安装包中的字节。当前 `notices/inventory.json` 列出 195 个目标平台 Rust 依赖（含构建依赖）及桌面实际发布图的 25 个 .NET 包（含运行时）。随包保留原版许可文本、版权与声明。未随 NuGet 提供的原文和两个 SIMD crate 的许可证按上游固定提交补齐，来源和字节摘要见 `packaging/windows/notices.sources.json`。
@@ -51,9 +53,17 @@ $config = Join-Path $env:LOCALAPPDATA 'VideoSift/settings.v2.json'
 
 正式签名需要独立发布授权、受控构建环境和受保护的代码签名密钥。固定最终内容后，用 Windows SDK SignTool 对第一方 EXE 签名，以 Inno 的 SignedUninstaller 与 SignTool 配置签署卸载器，再签外层安装器。使用 SHA-256 文件摘要及 RFC 3161 SHA-256 时间戳。检查 `signtool verify /pa /all /v`、时间戳、预期发布者和受信证书链；重新计算外层 SHA-256，并用最终签名字节复跑完整生命周期。任何核对失败都停止分发。外部贡献 PR 的 CI 仅有仓库只读权限，不能访问密钥。[Microsoft SignTool 文档](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)
 
+### 免费签名渠道评估
+
+截至 2026-12-05，VideoSift 公开仓库采用 Apache-2.0，近期持续维护。SignPath Foundation 为获批项目提供免费 Authenticode 签名，证书发布者为基金会。其条款要求项目已经以拟签名的形式发布，并要求桌面应用具有可验证的声誉。当前只有短期 CI 试用包、暂无公开版本，试用包能否作为已发布证据需由基金会确认。公开条款没有给出固定的 Star 门槛。见 [SignPath Foundation 条款](https://signpath.org/terms.html)。
+
+申请准备包括在项目主页和下载页链接代码签名政策，写清维护、审阅、签名批准角色及隐私行为。获准接入后，相关账号需要启用多因素认证。签名请求必须来自 GitHub 托管运行器生成的可验证产物，并由维护者逐次批准。当前包内 Rust CLI 缺少产品名和产品版本字段，桌面程序的产品名为 `VideoSift.Desktop`，产品版本含提交后缀。正式接入前需统一参与签名的产品名与版本字段，验证 Inno 卸载器和外层安装器的签名流程。上游 DLL 保留其原始签名状态。见 [SignPath GitHub 构建集成](https://docs.signpath.io/trusted-build-systems/github)和 [Inno SignedUninstaller](https://jrsoftware.org/inno-setup/documentation/topic_setup_signeduninstaller.htm)。
+
 ## 验收口径
 
-Windows Server 2025 托管运行器每次从新镜像启动，在一个新建的标准用户配置文件中测试，安装与构建账户分开。为测试用户阻止出站流量，限制开发工具 PATH，检查程序实际从安装目录加载 coreclr。覆盖当前版本首次安装、旧配置夹具升级、拒绝未来配置后旧安装可用、重复安装、离线运行、读回原结果、卸载保留数据和兼容版本离线恢复。CI 不上传可执行安装包。消费版 Windows 10/11、企业应用控制策略、SmartScreen 信誉和正式证书签名另需验证。
+Windows Server 2025 托管运行器每次从新镜像启动，在一个新建的标准用户配置文件中测试，安装与构建账户分开。为测试用户阻止出站流量，限制开发工具 PATH，检查程序实际从安装目录加载 coreclr。覆盖当前版本首次安装、旧配置夹具升级、拒绝未来配置后旧安装可用、重复安装、离线运行、读回原结果、卸载保留数据和兼容版本离线恢复。PR 和手动运行在安装检查通过后将试用包和 SHA-256 保存为三天有效的 Actions 产物。`main` 的 push 工作流完成相同的构建和安装检查，产物仅保存在该运行器。
+
+已在 Windows 11 本机完成未签名试用版的原片回放验收。正式分发前，用最终签名包在干净的目标 Windows 客户端复验完整安装生命周期和首次选片跳转，记录从下载打开时显示的发布者及 SmartScreen 表现。企业应用控制策略的兼容性尚未验证。
 
 构建升级夹具时，从暂存目录生成文件清单。普通用户测试在首次安装和升级两条路径逐项确认文件存在，再验证卸载后每个路径消失。升级路径取两个版本清单的并集。清单包括桌面 DLL、Worker、许可文件、安装器生成的卸载文件以及两条开始菜单快捷方式。用户配置和任务库在安装目录外另行核对，最后重新安装兼容版本并读回原结果。
 
